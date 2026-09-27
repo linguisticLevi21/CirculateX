@@ -7,6 +7,7 @@ import MainPage from './pages/MainPage';
 import BorrowPage from './pages/BorrowPage';
 import LendPage from './pages/LendPage';
 import DashboardPage from './pages/DashboardPage';
+import LoginPage from './pages/LoginPage';
 
 const AppInner = () => {
   const [page, setPage] = useState('home');
@@ -27,6 +28,7 @@ const AppInner = () => {
       {page === 'borrow'    && <BorrowPage    onNavigate={navigate} prefillItem={pageParams.prefillItem} />}
       {page === 'lend'      && <LendPage      onNavigate={navigate} />}
       {page === 'dashboard' && <DashboardPage onNavigate={navigate} />}
+      {page === 'login'     && <LoginPage     onNavigate={navigate} />}
 
       <ToastContainer />
     </div>

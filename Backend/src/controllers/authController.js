@@ -36,6 +36,8 @@ const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
+const sendEmail = require('../utils/sendEmail');
+const sendSMS = require('../utils/sendSMS');
 
 // ── HELPERS ───────────────────────────────────────────────────────────────────
 
@@ -86,7 +88,8 @@ const setRefreshCookie = (res, token) => {
 
 /**
  * POST /api/auth/register
- * Creates a new user account and returns tokens.
+ * Validates registration, creates unverified account, and sends OTP for verification.
+ * Does NOT issue tokens until OTP is verified.
  */
 const register = asyncHandler(async (req, res) => {
   // Check express-validator results
@@ -95,51 +98,133 @@ const register = asyncHandler(async (req, res) => {
     return sendError(res, 400, errors.array()[0].msg, 'VALIDATION_ERROR');
   }
 
-  const { name, email, password, phone, location } = req.body;
+  const { name, email, password, phone, location, otpChannel = 'email', signupMethod } = req.body;
+  const isMobileSignup = signupMethod === 'mobile' || otpChannel === 'sms';
 
-  // Hash the password BEFORE saving to DB.
-  // Cost factor 12 = 4096 iterations. ~300ms on modern hardware.
-  // This is intentionally slow — makes brute force attacks expensive.
+  const cleanPhone = phone ? phone.replace(/\D/g, '').slice(-10) : undefined;
+  const normalizedEmail = email && email.trim() ? email.toLowerCase().trim() : undefined;
+
+  // Validation based on chosen signup method
+  if (isMobileSignup) {
+    if (!cleanPhone || cleanPhone.length < 10) {
+      return sendError(res, 400, 'A valid 10-digit mobile phone number is required.', 'VALIDATION_ERROR');
+    }
+  } else {
+    if (!normalizedEmail || !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      return sendError(res, 400, 'A valid email address is required.', 'VALIDATION_ERROR');
+    }
+  }
+
+  // Check if verified user already exists by email or phone
+  const searchConditions = [];
+  if (normalizedEmail) searchConditions.push({ email: normalizedEmail });
+  if (cleanPhone) searchConditions.push({ phone: cleanPhone });
+
+  const existingUser = searchConditions.length > 0 
+    ? await User.findOne({ $or: searchConditions }).select('+passwordHash')
+    : null;
+
+  if (existingUser && existingUser.isVerified) {
+    const conflict = existingUser.phone === cleanPhone ? 'mobile number' : 'email address';
+    return sendError(res, 400, `An account with this ${conflict} already exists. Please sign in.`, 'USER_EXISTS');
+  }
+
+  // Hash the password BEFORE saving to DB
   const passwordHash = await bcrypt.hash(password, 12);
 
-  // Create user document — Mongoose validates against schema before saving
-  // If email is duplicate, MongoDB throws error code 11000
-  // which our errorHandler converts to a readable "Email is already in use" message
-  const user = await User.create({
-    name,
-    email,
-    passwordHash,
-    phone: phone || null,
-    location: location || null,
-  });
+  // Generate 6 digit OTP
+  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const otpHash = await bcrypt.hash(otp, 12);
+  const otpExpire = Date.now() + 10 * 60 * 1000; // 10 minutes
 
-  // Generate tokens
-  const accessToken = generateAccessToken(user._id);
-  const refreshToken = generateRefreshToken(user._id);
+  let user = existingUser;
+  if (user) {
+    // Re-registering unverified account: update credentials and issue fresh OTP
+    user.name = name;
+    user.passwordHash = passwordHash;
+    if (normalizedEmail) user.email = normalizedEmail;
+    if (cleanPhone) user.phone = cleanPhone;
+    if (location) user.location = location;
+    user.otpHash = otpHash;
+    user.otpExpire = otpExpire;
+    user.isVerified = false;
+    await user.save();
+  } else {
+    user = await User.create({
+      name,
+      email: normalizedEmail || undefined,
+      phone: cleanPhone || undefined,
+      passwordHash,
+      location: location || null,
+      isVerified: false,
+      otpHash,
+      otpExpire,
+    });
+  }
 
-  // Store refresh token hash in DB for logout invalidation
-  // We hash it so if the DB is compromised, the refresh token itself isn't exposed
-  user.refreshToken = await bcrypt.hash(refreshToken, 8); // lower cost — not a password
-  await user.save();
+  const message = `Your CirculateX account verification OTP is: ${otp}. Valid for 10 minutes.`;
+  let deliverySuccess = true;
+  let deliveryError = null;
 
-  // Set refresh token as httpOnly cookie
-  setRefreshCookie(res, refreshToken);
+  // Send OTP based on selected channel
+  if (isMobileSignup) {
+    try {
+      await sendSMS({
+        phone: user.phone,
+        message,
+        otp,
+      });
+    } catch (err) {
+      deliverySuccess = false;
+      deliveryError = err.message;
+      console.error('Failed to send Mobile SMS OTP:', err.message);
+    }
+  } else {
+    // Default to Email OTP
+    try {
+      await sendEmail({
+        email: user.email,
+        subject: 'Verify Your CirculateX Account - OTP',
+        message,
+      });
+    } catch (err) {
+      deliverySuccess = false;
+      deliveryError = err.message;
+      console.error('Failed to send Email OTP:', err.message);
+    }
+  }
+
+  console.log(`\n========================================`);
+  console.log(`🔐 [CIRCULATEX REGISTRATION OTP] Method: ${isMobileSignup ? 'MOBILE SMS' : 'EMAIL'}`);
+  console.log(`👤 Target: ${isMobileSignup ? `+91 ${user.phone}` : user.email}`);
+  console.log(`👉 OTP CODE: ${otp}`);
+  console.log(`========================================\n`);
+
+  if (!deliverySuccess && deliveryError && !deliveryError.includes('simulated')) {
+    return sendError(res, 500, deliveryError, 'OTP_DELIVERY_FAILED');
+  }
+
+  const destination = isMobileSignup ? `+91 ${user.phone}` : user.email;
 
   return sendSuccess(
     res,
-    201,
-    { accessToken, user: user.toSafeObject() },
-    'Account created successfully'
+    200,
+    {
+      requireOtp: true,
+      otpChannel: isMobileSignup ? 'sms' : 'email',
+      destination,
+      identifier: isMobileSignup ? user.phone : user.email,
+      email: user.email,
+      phone: user.phone,
+    },
+    `Verification OTP sent to ${destination}. Please verify to activate your account.`
   );
 });
 
 /**
  * POST /api/auth/login
  * Verifies credentials and returns tokens.
- *
- * SECURITY NOTE: We return the same error message whether the email
- * doesn't exist OR the password is wrong. This prevents user enumeration
- * — an attacker can't tell which accounts exist by testing emails.
+ * Supports login using either Email OR Phone number!
  */
 const login = asyncHandler(async (req, res) => {
   const errors = validationResult(req);
@@ -147,26 +232,146 @@ const login = asyncHandler(async (req, res) => {
     return sendError(res, 400, errors.array()[0].msg, 'VALIDATION_ERROR');
   }
 
-  const { email, password } = req.body;
+  const { email, phone, identifier, password, otpChannel } = req.body;
+  const rawIdentifier = (identifier || email || phone || '').trim();
 
-  // Find user by email. We need passwordHash for comparison,
-  // so we explicitly select it (it's excluded by default via select:false)
-  const user = await User.findOne({ email }).select('+passwordHash +refreshToken');
+  if (!rawIdentifier) {
+    return sendError(res, 400, 'Email or Phone is required', 'VALIDATION_ERROR');
+  }
 
-  // TIMING ATTACK PREVENTION:
-  // Even if user doesn't exist, we run bcrypt.compare with a dummy hash.
-  // This ensures the response time is consistent (~300ms) whether the
-  // email exists or not. Without this, an attacker could enumerate users
-  // by measuring response time (fast = no user, slow = wrong password).
+  const cleanDigits = rawIdentifier.replace(/\D/g, '');
+  const searchPhone = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : null;
+  const searchEmail = rawIdentifier.includes('@') ? rawIdentifier.toLowerCase() : null;
+
+  const queryConditions = [];
+  if (searchEmail) queryConditions.push({ email: searchEmail });
+  if (searchPhone) queryConditions.push({ phone: searchPhone });
+  queryConditions.push({ phone: rawIdentifier });
+  queryConditions.push({ email: rawIdentifier.toLowerCase() });
+
+  const user = await User.findOne({ $or: queryConditions }).select('+passwordHash +refreshToken');
+
   const DUMMY_HASH = '$2b$12$dummy.hash.to.prevent.timing.attack.on.user.enumeration';
   const isMatch = user
     ? await user.comparePassword(password)
     : await bcrypt.compare(password, DUMMY_HASH);
 
   if (!user || !isMatch) {
-    // Same message regardless of which check failed — no enumeration
-    return sendError(res, 401, 'Invalid email or password', 'INVALID_CREDENTIALS');
+    return sendError(res, 401, 'Invalid credentials', 'INVALID_CREDENTIALS');
   }
+
+  // Determine OTP delivery channel
+  // If user explicitly chose or if user only has one of phone/email
+  let channel = otpChannel;
+  if (!channel) {
+    channel = searchPhone && user.phone ? 'sms' : 'email';
+  }
+  if (channel === 'sms' && !user.phone) {
+    channel = 'email';
+  }
+  if (channel === 'email' && !user.email) {
+    channel = 'sms';
+  }
+
+  // Generate 6 digit OTP
+  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+  // Hash OTP and set expiry (10 mins)
+  user.otpHash = await bcrypt.hash(otp, 12);
+  user.otpExpire = Date.now() + 10 * 60 * 1000;
+  await user.save();
+
+  const message = `Your CirculateX login OTP is: ${otp}. Valid for 10 minutes.`;
+
+  // Deliver OTP via chosen channel
+  if (channel === 'sms') {
+    try {
+      await sendSMS({
+        phone: user.phone,
+        message,
+        otp,
+      });
+    } catch (err) {
+      console.error('Failed to send Mobile SMS OTP:', err.message);
+      return sendError(res, 500, err.message || 'Failed to deliver SMS OTP', 'SMS_FAILED');
+    }
+  } else {
+    try {
+      await sendEmail({
+        email: user.email,
+        subject: 'Your Login OTP - CirculateX',
+        message
+      });
+    } catch (err) {
+      console.error('Failed to send Email OTP:', err.message);
+      return sendError(res, 500, 'Failed to send email OTP', 'EMAIL_FAILED');
+    }
+  }
+
+  console.log(`\n========================================`);
+  console.log(`🔐 [CIRCULATEX LOGIN OTP] Channel: ${channel.toUpperCase()} | User ID: ${user._id}`);
+  console.log(`👤 Target: ${channel === 'sms' ? `+91 ${user.phone}` : user.email}`);
+  console.log(`👉 OTP CODE: ${otp}`);
+  console.log(`========================================\n`);
+
+  const destination = channel === 'sms' ? `+91 ${user.phone}` : user.email;
+
+  return sendSuccess(
+    res,
+    200,
+    {
+      requireOtp: true,
+      otpChannel: channel,
+      destination,
+      identifier: channel === 'sms' ? user.phone : user.email,
+      email: user.email,
+      phone: user.phone,
+    },
+    `OTP sent to ${destination}. Please verify to login.`
+  );
+});
+
+/**
+ * POST /api/auth/verify-otp
+ * Verifies the OTP and issues access/refresh tokens.
+ */
+const verifyOtpLogin = asyncHandler(async (req, res) => {
+  const { email, phone, identifier, otp } = req.body;
+  const rawIdentifier = (identifier || email || phone || '').trim();
+
+  if (!rawIdentifier || !otp) {
+    return sendError(res, 400, 'Email/Phone and OTP are required', 'VALIDATION_ERROR');
+  }
+
+  const cleanDigits = rawIdentifier.replace(/\D/g, '');
+  const searchPhone = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : null;
+  const searchEmail = rawIdentifier.includes('@') ? rawIdentifier.toLowerCase() : null;
+
+  const queryConditions = [];
+  if (searchEmail) queryConditions.push({ email: searchEmail });
+  if (searchPhone) queryConditions.push({ phone: searchPhone });
+  queryConditions.push({ phone: rawIdentifier });
+  queryConditions.push({ email: rawIdentifier.toLowerCase() });
+
+  const user = await User.findOne({ $or: queryConditions }).select('+otpHash +otpExpire');
+
+  if (!user) {
+    return sendError(res, 400, 'User not found', 'INVALID_CREDENTIALS');
+  }
+
+  if (!user.otpHash || !user.otpExpire || Date.now() > user.otpExpire) {
+    return sendError(res, 400, 'OTP is invalid or has expired', 'OTP_EXPIRED');
+  }
+
+  const isMatch = await bcrypt.compare(otp, user.otpHash);
+  if (!isMatch) {
+    return sendError(res, 400, 'Invalid OTP', 'INVALID_OTP');
+  }
+
+  // OTP verified, clear it out and mark account as verified
+  user.otpHash = null;
+  user.otpExpire = null;
+  user.isVerified = true;
 
   const accessToken = generateAccessToken(user._id);
   const refreshToken = generateRefreshToken(user._id);
@@ -253,4 +458,4 @@ const logout = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, null, 'Logged out successfully');
 });
 
-module.exports = { register, login, getMe, refresh, logout };
+module.exports = { register, login, verifyOtpLogin, getMe, refresh, logout };

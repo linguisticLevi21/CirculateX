@@ -16,12 +16,15 @@ circulate.env
 *.log
 npm-debug.log*
 
-# OS
+# OS & Temp
 .DS_Store
 Thumbs.db
+~$*
+*.tmp
 
 # IDE
 .vscode/settings.json
 .idea/
 *.suo
 *.user
+

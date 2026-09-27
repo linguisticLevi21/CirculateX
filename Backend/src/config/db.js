@@ -28,18 +28,23 @@
 const mongoose = require('mongoose');
 
 const connectDB = async () => {
+  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/circulatex';
   try {
-    const conn = await mongoose.connect(process.env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 5000,
-      tls: true,
-      tlsAllowInvalidCertificates: false,
+    const conn = await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 4000,
     });
-
     console.log(`✅ MongoDB connected: ${conn.connection.host}`);
   } catch (err) {
-    console.error(`❌ MongoDB connection failed: ${err.message}`);
-    // Exit the process — no point running the server without a database
-    process.exit(1);
+    console.warn(`⚠️ Primary MongoDB connection failed (${err.message}). Trying local fallback (127.0.0.1:27017)...`);
+    try {
+      const localConn = await mongoose.connect('mongodb://127.0.0.1:27017/circulatex', {
+        serverSelectionTimeoutMS: 3000,
+      });
+      console.log(`✅ Connected to local MongoDB: ${localConn.connection.host}`);
+    } catch (localErr) {
+      console.error(`❌ Both Atlas and local MongoDB connections failed: ${localErr.message}`);
+      process.exit(1);
+    }
   }
 };
 

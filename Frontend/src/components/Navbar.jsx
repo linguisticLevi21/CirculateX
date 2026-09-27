@@ -85,7 +85,7 @@ const Navbar = ({ onNavigate, currentPage }) => {
         </button>
         {/* Get Started CTA */}
         <button
-          onClick={() => onNavigate('main')}
+          onClick={() => onNavigate('login')}
           style={{
             padding: '0.5rem 1.25rem',
             borderRadius: '8px',
@@ -100,7 +100,7 @@ const Navbar = ({ onNavigate, currentPage }) => {
           }}
           onMouseEnter={e => { e.target.style.transform = 'scale(1.04)'; e.target.style.boxShadow = '0 0 24px rgba(139,92,246,0.5)'; }}
           onMouseLeave={e => { e.target.style.transform = 'scale(1)'; e.target.style.boxShadow = 'none'; }}
-        >Get Started</button>
+        >Login / Register</button>
 
         {/* User Avatar */}
         <div

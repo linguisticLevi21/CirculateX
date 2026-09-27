@@ -42,14 +42,9 @@ const userSchema = new mongoose.Schema(
     },
     email: {
       type: String,
-      required: [true, 'Email is required'],
-      unique: true,        // creates a unique index in MongoDB
-      lowercase: true,     // always store email in lowercase
+      lowercase: true,
       trim: true,
-      match: [
-        /^\S+@\S+\.\S+$/,
-        'Please provide a valid email address',
-      ],
+      default: undefined,
     },
     // select: false means this field is NOT returned by default in queries.
     // You must explicitly opt-in: User.findOne({...}).select('+passwordHash')
@@ -62,7 +57,7 @@ const userSchema = new mongoose.Schema(
     phone: {
       type: String,
       trim: true,
-      default: null,
+      default: undefined,
     },
     location: {
       type: String,
@@ -84,10 +79,33 @@ const userSchema = new mongoose.Schema(
       select: false,
       default: null,
     },
+    // Used for 2FA/Passwordless OTP login
+    otpHash: {
+      type: String,
+      select: false,
+      default: null,
+    },
+    otpExpire: {
+      type: Date,
+      select: false,
+      default: null,
+    },
   },
   {
     timestamps: true, // adds createdAt + updatedAt automatically
   }
+);
+
+// Enforce unique email only when email is provided
+userSchema.index(
+  { email: 1 },
+  { unique: true, partialFilterExpression: { email: { $type: 'string' } } }
+);
+
+// Enforce unique phone only when phone is provided
+userSchema.index(
+  { phone: 1 },
+  { unique: true, partialFilterExpression: { phone: { $type: 'string' } } }
 );
 
 // ── INSTANCE METHODS ─────────────────────────────────────────────────────────
