@@ -176,32 +176,54 @@ const MainPage = ({ onNavigate }) => {
           {filtered.length} item{filtered.length !== 1 ? 's' : ''} available to borrow
         </p>
 
-        {/* Search Bar */}
-        <div style={{ position: 'relative', maxWidth: '480px', marginBottom: '1.25rem' }}>
-          <span style={{
-            position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)',
-            color: '#64748b', fontSize: '1rem', pointerEvents: 'none',
-          }}>🔍</span>
-          <input
-            id="marketplace-search"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search cameras, PS5, drills..."
+        {/* Search Bar with AI Mode Toggle */}
+        <div style={{ display: 'flex', gap: '0.75rem', maxWidth: '640px', marginBottom: '1.25rem', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: 1 }}>
+            <span style={{
+              position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)',
+              color: '#64748b', fontSize: '1rem', pointerEvents: 'none',
+            }}>🔍</span>
+            <input
+              id="marketplace-search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search cameras, PS5, drills, or 'something to film videos'..."
+              style={{
+                width: '100%',
+                padding: '0.8rem 1rem 0.8rem 2.75rem',
+                borderRadius: '12px',
+                background: 'rgba(19,19,31,0.9)',
+                border: '1px solid rgba(139,92,246,0.2)',
+                color: '#f1f5f9',
+                fontSize: '0.9rem',
+                outline: 'none',
+                fontFamily: 'Inter, sans-serif',
+                transition: 'border-color 0.2s',
+                boxSizing: 'border-box'
+              }}
+              onFocus={e => e.target.style.borderColor = 'rgba(139,92,246,0.6)'}
+              onBlur={e => e.target.style.borderColor = 'rgba(139,92,246,0.2)'}
+            />
+          </div>
+
+          <div
             style={{
-              width: '100%',
-              padding: '0.8rem 1rem 0.8rem 2.75rem',
+              padding: '0.65rem 1rem',
               borderRadius: '12px',
-              background: 'rgba(19,19,31,0.9)',
-              border: '1px solid rgba(139,92,246,0.2)',
-              color: '#f1f5f9',
-              fontSize: '0.9rem',
-              outline: 'none',
-              fontFamily: 'Inter, sans-serif',
-              transition: 'border-color 0.2s',
+              background: 'linear-gradient(135deg, rgba(139,92,246,0.2), rgba(6,182,212,0.2))',
+              border: '1px solid rgba(139,92,246,0.4)',
+              color: '#a78bfa',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              whiteSpace: 'nowrap',
+              fontFamily: 'Inter, sans-serif'
             }}
-            onFocus={e => e.target.style.borderColor = 'rgba(139,92,246,0.6)'}
-            onBlur={e => e.target.style.borderColor = 'rgba(139,92,246,0.2)'}
-          />
+          >
+            <span>✨</span> AI Vector Search
+          </div>
         </div>
 
         {/* Category Pills + Sort */}

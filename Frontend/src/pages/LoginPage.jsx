@@ -302,83 +302,35 @@ const LoginPage = ({ onNavigate }) => {
 
         {/* ── TAB 1: LOGIN ───────────────────────────────────────────────────── */}
         {tab === 'login' && (
-          loginStep === 1 ? (
-            <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', textAlign: 'left' }}>
-              <div>
-                <label style={labelStyle}>Email Address or Mobile Number</label>
-                <input
-                  type="text"
-                  placeholder="e.g. john@example.com or 9876543210"
-                  value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
-                  required
-                  style={inputStyle}
-                />
-              </div>
+          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', textAlign: 'left' }}>
+            <div>
+              <label style={labelStyle}>Email Address or Mobile Number</label>
+              <input
+                type="text"
+                placeholder="e.g. john@example.com or 9876543210"
+                value={loginIdentifier}
+                onChange={(e) => setLoginIdentifier(e.target.value)}
+                required
+                style={inputStyle}
+              />
+            </div>
 
-              <div>
-                <label style={labelStyle}>Password</label>
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  required
-                  style={inputStyle}
-                />
-              </div>
+            <div>
+              <label style={labelStyle}>Password</label>
+              <input
+                type="password"
+                placeholder="••••••••"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                required
+                style={inputStyle}
+              />
+            </div>
 
-              <button type="submit" style={btnStyle} disabled={loading}>
-                {loading ? 'Sending OTP...' : 'Sign In with OTP'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', textAlign: 'left' }}>
-              <div style={{ textAlign: 'center', marginBottom: '0.5rem' }}>
-                <span style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Sent 6-digit verification code to </span>
-                <span style={{ fontSize: '0.85rem', color: '#c084fc', fontWeight: 600 }}>{otpDestination || loginIdentifier}</span>
-              </div>
-
-              <div>
-                <label style={{ ...labelStyle, textAlign: 'center', display: 'block' }}>Enter Verification OTP</label>
-                <input
-                  type="text"
-                  placeholder="••••••"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  required
-                  maxLength={6}
-                  style={{
-                    ...inputStyle,
-                    textAlign: 'center',
-                    letterSpacing: '8px',
-                    fontSize: '1.4rem',
-                    fontWeight: 700,
-                  }}
-                />
-              </div>
-
-              <button type="submit" style={btnStyle} disabled={loading}>
-                {loading ? 'Verifying...' : 'Verify & Enter'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setLoginStep(1)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#94a3b8',
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                  textAlign: 'center',
-                  marginTop: '0.25rem',
-                }}
-              >
-                ← Back to Login Form
-              </button>
-            </form>
-          )
+            <button type="submit" style={btnStyle} disabled={loading}>
+              {loading ? 'Signing In...' : 'Sign In'}
+            </button>
+          </form>
         )}
 
         {/* ── TAB 2: REGISTER ────────────────────────────────────────────────── */}

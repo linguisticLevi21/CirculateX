@@ -260,74 +260,20 @@ const login = asyncHandler(async (req, res) => {
     return sendError(res, 401, 'Invalid credentials', 'INVALID_CREDENTIALS');
   }
 
-  // Determine OTP delivery channel
-  // If user explicitly chose or if user only has one of phone/email
-  let channel = otpChannel;
-  if (!channel) {
-    channel = searchPhone && user.phone ? 'sms' : 'email';
-  }
-  if (channel === 'sms' && !user.phone) {
-    channel = 'email';
-  }
-  if (channel === 'email' && !user.email) {
-    channel = 'sms';
-  }
+  // Generate tokens directly for login
+  const accessToken = generateAccessToken(user._id);
+  const refreshToken = generateRefreshToken(user._id);
 
-  // Generate 6 digit OTP
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-  // Hash OTP and set expiry (10 mins)
-  user.otpHash = await bcrypt.hash(otp, 12);
-  user.otpExpire = Date.now() + 10 * 60 * 1000;
+  user.refreshToken = await bcrypt.hash(refreshToken, 8);
   await user.save();
 
-  const message = `Your CirculateX login OTP is: ${otp}. Valid for 10 minutes.`;
-
-  // Deliver OTP via chosen channel
-  if (channel === 'sms') {
-    try {
-      await sendSMS({
-        phone: user.phone,
-        message,
-        otp,
-      });
-    } catch (err) {
-      console.error('Failed to send Mobile SMS OTP:', err.message);
-      return sendError(res, 500, err.message || 'Failed to deliver SMS OTP', 'SMS_FAILED');
-    }
-  } else {
-    try {
-      await sendEmail({
-        email: user.email,
-        subject: 'Your Login OTP - CirculateX',
-        message
-      });
-    } catch (err) {
-      console.error('Failed to send Email OTP:', err.message);
-      return sendError(res, 500, 'Failed to send email OTP', 'EMAIL_FAILED');
-    }
-  }
-
-  console.log(`\n========================================`);
-  console.log(`🔐 [CIRCULATEX LOGIN OTP] Channel: ${channel.toUpperCase()} | User ID: ${user._id}`);
-  console.log(`👤 Target: ${channel === 'sms' ? `+91 ${user.phone}` : user.email}`);
-  console.log(`👉 OTP CODE: ${otp}`);
-  console.log(`========================================\n`);
-
-  const destination = channel === 'sms' ? `+91 ${user.phone}` : user.email;
+  setRefreshCookie(res, refreshToken);
 
   return sendSuccess(
     res,
     200,
-    {
-      requireOtp: true,
-      otpChannel: channel,
-      destination,
-      identifier: channel === 'sms' ? user.phone : user.email,
-      email: user.email,
-      phone: user.phone,
-    },
-    `OTP sent to ${destination}. Please verify to login.`
+    { accessToken, user: user.toSafeObject() },
+    'Logged in successfully'
   );
 });
 

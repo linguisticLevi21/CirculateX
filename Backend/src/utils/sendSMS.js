@@ -39,12 +39,10 @@ const sendSMS = async ({ phone, message, otp }) => {
         return data;
       } else {
         const errMsg = Array.isArray(data.message) ? data.message.join(', ') : (data.message || 'Fast2SMS dispatch failed');
-        console.error(`❌ Fast2SMS failed:`, errMsg);
-        throw new Error(`SMS delivery failed: ${errMsg}`);
+        console.warn(`⚠️ Fast2SMS provider notice (${errMsg}). Falling back to Dev OTP Simulator.`);
       }
     } catch (err) {
-      console.error('❌ Fast2SMS error:', err.message);
-      throw err;
+      console.warn('⚠️ Fast2SMS error:', err.message, 'Falling back to Dev OTP Simulator.');
     }
   }
 

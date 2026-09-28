@@ -102,6 +102,19 @@ const listingSchema = new mongoose.Schema(
       trim: true,
       default: null,
     },
+    // GeoJSON Point for $geoNear radius queries.
+    // { type: 'Point', coordinates: [longitude, latitude] }
+    coordinates: {
+      type: {
+        type: String,
+        enum: ['Point'],
+        default: 'Point',
+      },
+      coordinates: {
+        type: [Number], // [lng, lat]
+        default: undefined,
+      },
+    },
     // Denormalized for fast marketplace rendering (avoids Review joins)
     totalLends: {
       type: Number,
@@ -117,6 +130,24 @@ const listingSchema = new mongoose.Schema(
     ratingCount: {
       type: Number,
       default: 0,
+    },
+    /**
+     * embedding — 768-dimensional vector from Gemini text-embedding-004.
+     * Populated automatically when a listing is created or updated.
+     * Used by MongoDB Atlas Vector Search ($vectorSearch aggregation).
+     *
+     * WHY 768 dimensions:
+     * text-embedding-004 produces 768-dim vectors. This matches the Atlas
+     * Search index definition (numDimensions: 768, similarity: cosine).
+     *
+     * WHY NOT store as a subdocument:
+     * Atlas Vector Search requires the field to be a top-level flat array.
+     * Nested arrays are not supported by the $vectorSearch stage.
+     */
+    embedding: {
+      type: [Number],
+      default: undefined, // undefined = field absent until generated
+      select: false,      // never returned in API responses (large + not useful to clients)
     },
   },
   {
@@ -136,6 +167,13 @@ listingSchema.index({ lenderId: 1 });
 // Compound index for marketplace: filter by category + available, sort by date
 // MongoDB uses this one index for: GET /listings?category=Cameras&available=true
 listingSchema.index({ category: 1, available: 1, createdAt: -1 });
+
+// Text index for keyword fallback search (when vector search is disabled)
+// Allows: Listing.find({ $text: { $search: 'camera lens' } })
+listingSchema.index({ title: 'text', description: 'text' });
+
+// 2dsphere index enables $geoNear ("show listings within 5km") queries
+listingSchema.index({ coordinates: '2dsphere' });
 
 // ── CONSTANTS ─────────────────────────────────────────────────────────────────
 

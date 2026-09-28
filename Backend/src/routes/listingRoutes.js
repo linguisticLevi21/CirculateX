@@ -40,7 +40,8 @@ const createValidation = [
 // ── Routes ────────────────────────────────────────────────────────────────────
 
 // Public routes
-router.get('/',    listingController.getAll);
+router.get('/',        listingController.getAll);
+router.get('/nearby',  listingController.getNearby); // BEFORE /:id
 
 // CRITICAL: 'my' route BEFORE '/:id' route
 router.get('/my',  protect, listingController.getMy);

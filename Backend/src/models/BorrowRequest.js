@@ -104,6 +104,22 @@ const borrowRequestSchema = new mongoose.Schema(
       },
       default: 'PENDING',
     },
+    /**
+     * conditionAssessment — AI-generated damage report from Gemini Vision.
+     * Populated when the lender calls POST /api/ai/assess-condition.
+     * Stored here for audit trail and dispute resolution.
+     *
+     * Fields mirror the Gemini assessCondition() return value.
+     */
+    conditionAssessment: {
+      damageDetected: { type: Boolean, default: null },
+      severity: { type: String, enum: ['none', 'minor', 'moderate', 'severe', null], default: null },
+      description: { type: String, default: null },
+      recommendation: { type: String, enum: ['release_deposit', 'partial_deduction', 'full_deduction', null], default: null },
+      confidence: { type: Number, min: 0, max: 1, default: null },
+      assessedAt: { type: Date, default: null },
+      assessedBy: { type: String, default: null },
+    },
   },
   {
     timestamps: true,

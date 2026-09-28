@@ -31,6 +31,9 @@ const BorrowRequest = require('../models/BorrowRequest');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
 const { validationResult } = require('express-validator');
+// Imported lazily to avoid circular deps and startup crash if GEMINI_API_KEY is unset
+let embedListing = null;
+try { ({ embedListing } = require('./aiController')); } catch (_) {}
 
 /**
  * GET /api/listings
@@ -157,6 +160,11 @@ const create = asyncHandler(async (req, res) => {
     lenderId: req.user._id,
   });
 
+  // Generate embedding asynchronously — non-blocking, non-fatal
+  // We fire-and-forget: the listing is already created and returned.
+  // The embedding will be ready in ~1s for future semantic searches.
+  if (embedListing) embedListing(listing).catch(() => {});
+
   return sendSuccess(res, 201, { listing }, 'Listing created successfully');
 });
 
@@ -193,6 +201,10 @@ const update = asyncHandler(async (req, res) => {
     updates,
     { new: true, runValidators: true } // new: true returns the updated doc
   );
+
+  // Re-embed if text fields changed (title, description, category affect semantics)
+  const textFieldsChanged = ['title', 'description', 'category'].some((f) => updates[f]);
+  if (textFieldsChanged && embedListing) embedListing(updatedListing).catch(() => {});
 
   return sendSuccess(res, 200, { listing: updatedListing }, 'Listing updated');
 });
@@ -236,4 +248,60 @@ const remove = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, null, 'Listing deleted successfully');
 });
 
-module.exports = { getAll, getMy, getOne, create, update, remove };
+/**
+ * GET /api/listings/nearby?lat=12.9&lng=77.6&radius=5000
+ * Public — find available listings within `radius` meters using $geoNear.
+ *
+ * Requires the 2dsphere index on `coordinates` field.
+ * Listings without coordinates are excluded automatically.
+ */
+const getNearby = asyncHandler(async (req, res) => {
+  const { lat, lng, radius = 5000, limit = 20 } = req.query;
+
+  if (!lat || !lng) {
+    return sendError(res, 400, 'lat and lng query parameters are required', 'VALIDATION_ERROR');
+  }
+
+  const latitude  = parseFloat(lat);
+  const longitude = parseFloat(lng);
+  const radiusM   = Math.min(50000, Math.max(100, parseInt(radius, 10)));
+  const limitNum  = Math.min(50, Math.max(1, parseInt(limit, 10)));
+
+  const listings = await Listing.aggregate([
+    {
+      $geoNear: {
+        near: { type: 'Point', coordinates: [longitude, latitude] },
+        distanceField: 'distanceMeters',
+        maxDistance: radiusM,
+        spherical: true,
+        query: { available: true },
+      },
+    },
+    { $limit: limitNum },
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'lenderId',
+        foreignField: '_id',
+        as: 'lenderInfo',
+        pipeline: [{ $project: { name: 1, location: 1, avatar: 1 } }],
+      },
+    },
+    { $unwind: { path: '$lenderInfo', preserveNullAndEmpty: true } },
+    {
+      $addFields: {
+        distanceKm: { $round: [{ $divide: ['$distanceMeters', 1000] }, 1] },
+      },
+    },
+  ]);
+
+  return sendSuccess(res, 200, {
+    listings,
+    total: listings.length,
+    searchCenter: { lat: latitude, lng: longitude },
+    radiusKm: radiusM / 1000,
+  });
+});
+
+module.exports = { getAll, getMy, getOne, create, update, remove, getNearby };
+

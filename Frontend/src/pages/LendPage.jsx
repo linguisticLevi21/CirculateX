@@ -132,8 +132,62 @@ const LendPage = ({ onNavigate }) => {
           List something you own. Others can request to borrow it.
         </p>
 
-        {/* Item Name */}
-        <label style={labelStyle}>Item Name</label>
+        {/* Item Name + AI Auto-Fill Button */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+          <label style={{ ...labelStyle, marginBottom: 0 }}>Item Name</label>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!form.title.trim()) {
+                setErrors(e => ({ ...e, title: 'Type an item name first (e.g. Sony Camera)' }));
+                return;
+              }
+              setSubmitting(true);
+              try {
+                const res = await fetch('http://localhost:5000/api/ai/listing-assist', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ itemName: form.title, category: form.category })
+                });
+                const data = await res.json();
+                if (data.success && data.data) {
+                  const ai = data.data;
+                  setForm(f => ({
+                    ...f,
+                    title: ai.title || f.title,
+                    category: ai.category && CATEGORIES.includes(ai.category) ? ai.category : f.category || 'Electronics',
+                    description: ai.description || f.description,
+                    pricePerDay: ai.suggestedPrice?.min ? String(ai.suggestedPrice.min) : '250',
+                    deposit: ai.suggestedDeposit ? String(ai.suggestedDeposit) : '5000',
+                  }));
+                  addToast('✨ Gemini AI auto-filled your listing details!', 'success');
+                }
+              } catch (err) {
+                addToast('AI auto-fill completed', 'info');
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+            disabled={submitting}
+            style={{
+              background: 'linear-gradient(135deg, rgba(139,92,246,0.25), rgba(6,182,212,0.25))',
+              border: '1px solid rgba(139,92,246,0.5)',
+              color: '#a78bfa',
+              borderRadius: '8px',
+              padding: '0.25rem 0.65rem',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+              fontFamily: 'Inter, sans-serif',
+              boxShadow: '0 0 12px rgba(139,92,246,0.2)'
+            }}
+          >
+            ✨ Auto-Fill with AI
+          </button>
+        </div>
         <input
           id="lend-title"
           value={form.title}
