@@ -40,6 +40,16 @@ const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
 const { validationResult } = require('express-validator');
 
+// Safe Socket.io getter helper
+const getSocketIO = () => {
+  try {
+    const { getIO } = require('../utils/socket');
+    return getIO();
+  } catch (_) {
+    return null;
+  }
+};
+
 /**
  * POST /api/requests
  * Borrower creates a new borrow request for a listing.
@@ -82,7 +92,6 @@ const create = asyncHandler(async (req, res) => {
   }
 
   // 5. Check for overlapping approved/active requests on this listing
-  // (MVP: simplified — just check if listing has any active request)
   const conflictingRequest = await BorrowRequest.findOne({
     listingId,
     status: { $in: ['APPROVED', 'ACTIVE'] },
@@ -101,7 +110,7 @@ const create = asyncHandler(async (req, res) => {
   const borrowRequest = await BorrowRequest.create({
     listingId,
     borrowerId: req.user._id,
-    lenderId: listing.lenderId, // denormalized for fast "incoming requests" queries
+    lenderId: listing.lenderId,
     startDate: start,
     endDate: end,
     totalDays,
@@ -111,7 +120,42 @@ const create = asyncHandler(async (req, res) => {
     status: 'PENDING',
   });
 
-  return sendSuccess(res, 201, { request: borrowRequest }, 'Borrow request sent successfully');
+  const populatedRequest = await BorrowRequest.findById(borrowRequest._id)
+    .populate('listingId', 'title category pricePerDay deposit images')
+    .populate('borrowerId', 'name location avatar phone email')
+    .populate('lenderId', 'name location avatar phone email');
+
+  // 8. Create chat record & emit real-time notification to lender
+  try {
+    const Message = require('../models/Message');
+    if (Message) {
+      await Message.create({
+        requestId: borrowRequest._id,
+        senderId: req.user._id,
+        recipientId: listing.lenderId,
+        text: message ? `[Borrow Request] ${message}` : `Hi! I would like to borrow your "${listing.title}" from ${start.toLocaleDateString()} to ${end.toLocaleDateString()}.`,
+      });
+    }
+  } catch (err) {
+    console.warn('Could not auto-create conversation message:', err.message);
+  }
+
+  const io = getSocketIO();
+  if (io) {
+    const lenderRoom = `user_${listing.lenderId}`;
+    const notifPayload = {
+      type: 'BORROW_REQUEST_RECEIVED',
+      title: 'New Borrow Request! 📥',
+      message: `${req.user.name || 'A user'} wants to borrow "${listing.title}" for ${totalDays} day${totalDays > 1 ? 's' : ''}`,
+      request: populatedRequest,
+      createdAt: new Date(),
+    };
+    io.to(lenderRoom).emit('notification', notifPayload);
+    io.to(lenderRoom).emit('borrow_request_created', populatedRequest);
+    console.log(`📢 Real-time notification emitted to room ${lenderRoom}`);
+  }
+
+  return sendSuccess(res, 201, { request: populatedRequest }, 'Borrow request sent successfully');
 });
 
 /**
@@ -122,7 +166,7 @@ const getOutgoing = asyncHandler(async (req, res) => {
   const requests = await BorrowRequest.find({ borrowerId: req.user._id })
     .sort({ createdAt: -1 })
     .populate('listingId', 'title category pricePerDay deposit images')
-    .populate('lenderId', 'name location avatar');
+    .populate('lenderId', 'name location avatar phone');
 
   return sendSuccess(res, 200, { requests });
 });
@@ -143,15 +187,11 @@ const getIncoming = asyncHandler(async (req, res) => {
 /**
  * PATCH /api/requests/:id/approve
  * Lender approves a PENDING request. Triggers escrow creation.
- *
- * ATOMIC BEHAVIOR:
- * We create the escrow and update the request and listing in sequence.
- * If any step fails, the previous steps need to be rolled back.
- * For MVP: we handle this with try/catch.
- * At production scale: use MongoDB multi-document transactions.
  */
 const approve = asyncHandler(async (req, res) => {
-  const borrowRequest = await BorrowRequest.findById(req.params.id);
+  const borrowRequest = await BorrowRequest.findById(req.params.id)
+    .populate('listingId', 'title category pricePerDay deposit images')
+    .populate('borrowerId', 'name location avatar phone');
 
   if (!borrowRequest) {
     return sendError(res, 404, 'Request not found', 'REQUEST_NOT_FOUND');
@@ -179,15 +219,30 @@ const approve = asyncHandler(async (req, res) => {
   // Create escrow record — deposit is now "held"
   const escrow = await EscrowTransaction.create({
     requestId: borrowRequest._id,
-    borrowerId: borrowRequest.borrowerId,
+    borrowerId: borrowRequest.borrowerId._id || borrowRequest.borrowerId,
     lenderId: borrowRequest.lenderId,
     amount: borrowRequest.depositAmount,
     status: 'HELD',
     heldAt: new Date(),
   });
 
-  // Mark listing as unavailable (can't accept other borrowers now)
-  await Listing.findByIdAndUpdate(borrowRequest.listingId, { available: false });
+  // Mark listing as unavailable
+  await Listing.findByIdAndUpdate(borrowRequest.listingId._id || borrowRequest.listingId, { available: false });
+
+  // Real-time notification to borrower
+  const io = getSocketIO();
+  if (io) {
+    const borrowerRoom = `user_${borrowRequest.borrowerId._id || borrowRequest.borrowerId}`;
+    io.to(borrowerRoom).emit('notification', {
+      type: 'BORROW_REQUEST_APPROVED',
+      title: 'Request Approved! 🎉',
+      message: `Your borrow request for "${borrowRequest.listingId?.title || 'item'}" was accepted. Security deposit is held in escrow.`,
+      request: borrowRequest,
+      escrow,
+      createdAt: new Date(),
+    });
+    io.to(borrowerRoom).emit('request_updated', borrowRequest);
+  }
 
   return sendSuccess(
     res,
@@ -202,7 +257,8 @@ const approve = asyncHandler(async (req, res) => {
  * Lender rejects a PENDING request.
  */
 const reject = asyncHandler(async (req, res) => {
-  const borrowRequest = await BorrowRequest.findById(req.params.id);
+  const borrowRequest = await BorrowRequest.findById(req.params.id)
+    .populate('listingId', 'title category pricePerDay deposit images');
 
   if (!borrowRequest) {
     return sendError(res, 404, 'Request not found', 'REQUEST_NOT_FOUND');
@@ -223,6 +279,20 @@ const reject = asyncHandler(async (req, res) => {
 
   borrowRequest.status = 'REJECTED';
   await borrowRequest.save();
+
+  // Real-time notification to borrower
+  const io = getSocketIO();
+  if (io) {
+    const borrowerRoom = `user_${borrowRequest.borrowerId}`;
+    io.to(borrowerRoom).emit('notification', {
+      type: 'BORROW_REQUEST_REJECTED',
+      title: 'Request Declined',
+      message: `Your borrow request for "${borrowRequest.listingId?.title || 'item'}" was declined by the lender.`,
+      request: borrowRequest,
+      createdAt: new Date(),
+    });
+    io.to(borrowerRoom).emit('request_updated', borrowRequest);
+  }
 
   return sendSuccess(res, 200, { request: borrowRequest }, 'Request rejected');
 });

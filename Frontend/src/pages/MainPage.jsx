@@ -159,7 +159,7 @@ const MainPage = ({ onNavigate }) => {
   }, [listings, search, activeCategory, sort]);
 
   const handleBorrow = (item) => {
-    onNavigate('borrow', { prefillItem: item.title });
+    onNavigate('borrow', { prefillItem: item });
   };
 
   return (

@@ -2,20 +2,32 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 
 const BorrowPage = ({ onNavigate, prefillItem }) => {
-  const { addToast } = useApp();
+  const { createBorrowRequest } = useApp();
+
+  const [selectedItemObj, setSelectedItemObj] = useState(
+    typeof prefillItem === 'object' && prefillItem !== null ? prefillItem : null
+  );
+
   const [form, setForm] = useState({
-    item: prefillItem || '',
+    item: typeof prefillItem === 'string' ? prefillItem : (prefillItem?.title || ''),
     startDate: '',
     endDate: '',
     message: '',
   });
+
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
-  // Update prefill if navigated from item modal
   useEffect(() => {
-    if (prefillItem) setForm(f => ({ ...f, item: prefillItem }));
+    if (prefillItem) {
+      if (typeof prefillItem === 'object') {
+        setSelectedItemObj(prefillItem);
+        setForm(f => ({ ...f, item: prefillItem.title || '' }));
+      } else {
+        setForm(f => ({ ...f, item: prefillItem }));
+      }
+    }
   }, [prefillItem]);
 
   const set = (field, value) => {
@@ -30,8 +42,9 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
     return Math.max(0, Math.ceil(diff / 86400000));
   })();
 
-  const ESTIMATE_RATE = 500; // generic ₹/day estimate shown before backend
-  const estimatedCost = days * ESTIMATE_RATE;
+  const dailyRate = selectedItemObj?.pricePerDay || 300;
+  const depositAmount = selectedItemObj?.deposit || 5000;
+  const estimatedCost = days * dailyRate;
 
   const validate = () => {
     const e = {};
@@ -47,10 +60,24 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
     const e = validate();
     if (Object.keys(e).length > 0) { setErrors(e); return; }
     setSubmitting(true);
-    await new Promise(r => setTimeout(r, 900));
-    setConfirmed(true);
-    addToast(`📥 Borrow request sent for "${form.item}"!`, 'success');
-    setSubmitting(false);
+
+    try {
+      await createBorrowRequest({
+        listingId: selectedItemObj?.id || selectedItemObj?._id,
+        itemTitle: form.item.trim(),
+        startDate: form.startDate,
+        endDate: form.endDate,
+        message: form.message.trim(),
+        pricePerDay: dailyRate,
+        deposit: depositAmount,
+        lenderId: selectedItemObj?.lenderId,
+      });
+      setConfirmed(true);
+    } catch (err) {
+      console.error('Borrow submit error:', err);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const inputStyle = (field) => ({
@@ -79,20 +106,20 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
     return (
       <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', paddingTop: '64px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{
-          textAlign: 'center', padding: '3rem 2rem', maxWidth: '460px',
+          textAlign: 'center', padding: '3rem 2rem', maxWidth: '480px',
           animation: 'modalIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
         }}>
-          <div style={{ fontSize: '5rem', marginBottom: '1.5rem', animation: 'float 2s ease-in-out infinite' }}>📥</div>
+          <div style={{ fontSize: '4.5rem', marginBottom: '1.25rem', animation: 'float 2s ease-in-out infinite' }}>📥</div>
           <h1 style={{
             fontFamily: "'Space Grotesk', sans-serif",
             fontSize: '2rem', fontWeight: 800, color: '#f1f5f9', marginBottom: '0.75rem',
-          }}>Request Sent!</h1>
+          }}>Request Delivered!</h1>
           <p style={{ color: '#94a3b8', fontSize: '0.95rem', lineHeight: 1.7, marginBottom: '1.5rem' }}>
-            Your borrow request for <strong style={{ color: '#a78bfa' }}>"{form.item}"</strong> has been sent.
-            The lender will confirm within 2–4 hours.
+            Your borrow request for <strong style={{ color: '#a78bfa' }}>"{form.item}"</strong> has been transmitted to the lender.
+            They will review and accept it from their dashboard.
           </p>
 
-          {/* What's next */}
+          {/* Next steps */}
           <div style={{
             background: 'rgba(19,19,31,0.9)',
             border: '1px solid rgba(139,92,246,0.15)',
@@ -101,12 +128,12 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
             textAlign: 'left',
             marginBottom: '2rem',
           }}>
-            <div style={{ color: '#94a3b8', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '1rem' }}>What Happens Next</div>
+            <div style={{ color: '#94a3b8', fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '1rem' }}>Next Steps</div>
             {[
-              { icon: '✅', text: 'Lender reviews & accepts your request' },
-              { icon: '🔒', text: 'Security deposit locked in escrow' },
-              { icon: '🤝', text: 'Coordinate handover with lender' },
-              { icon: '📦', text: 'Enjoy! Return on time to get deposit back' },
+              { icon: '🔔', text: 'Lender receives real-time alert on their dashboard' },
+              { icon: '🔒', text: 'Security deposit held in secure escrow upon approval' },
+              { icon: '🤝', text: 'Coordinate item pickup / handover with lender' },
+              { icon: '📦', text: 'Safe return triggers instant AI condition check & refund' },
             ].map((step, i) => (
               <div key={i} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', marginBottom: i < 3 ? '0.75rem' : 0 }}>
                 <span style={{ fontSize: '1.1rem' }}>{step.icon}</span>
@@ -117,7 +144,7 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
 
           <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
             <button
-              onClick={() => onNavigate('main')}
+              onClick={() => onNavigate('dashboard')}
               style={{
                 padding: '0.85rem 1.75rem', borderRadius: '12px',
                 background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
@@ -126,9 +153,9 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
                 boxShadow: '0 0 28px rgba(139,92,246,0.35)',
                 fontFamily: 'Inter, sans-serif',
               }}
-            >Back to Marketplace</button>
+            >View on My Dashboard →</button>
             <button
-              onClick={() => onNavigate('dashboard')}
+              onClick={() => onNavigate('main')}
               style={{
                 padding: '0.85rem 1.75rem', borderRadius: '12px',
                 background: 'rgba(19,19,31,0.9)',
@@ -136,7 +163,7 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
                 color: '#94a3b8', fontWeight: 600, fontSize: '0.95rem',
                 cursor: 'pointer', fontFamily: 'Inter, sans-serif',
               }}
-            >View My Dashboard</button>
+            >Back to Marketplace</button>
           </div>
         </div>
       </div>
@@ -159,7 +186,7 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
           color: '#f1f5f9', marginBottom: '0.4rem',
         }}>📥 Borrow an Item</h1>
         <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '2rem' }}>
-          Fill in the details and send a request to the lender.
+          Specify your rental dates. The lender will be notified immediately.
         </p>
 
         {/* Item */}
@@ -168,7 +195,7 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
           id="borrow-item"
           value={form.item}
           onChange={e => set('item', e.target.value)}
-          placeholder="e.g. Canon Camera, PS5, Drill..."
+          placeholder="e.g. Sony A7 Camera, PS5, Ladder..."
           style={{ ...inputStyle('item'), marginBottom: errors.item ? '0.25rem' : '1.25rem' }}
           onFocus={e => e.target.style.borderColor = 'rgba(139,92,246,0.6)'}
           onBlur={e => e.target.style.borderColor = errors.item ? 'rgba(244,63,94,0.5)' : 'rgba(139,92,246,0.2)'}
@@ -213,7 +240,7 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
           </div>
         </div>
 
-        {/* Duration calculator */}
+        {/* Duration & Price Breakdown */}
         {days > 0 && (
           <div style={{
             padding: '1rem', borderRadius: '12px', marginTop: '0.75rem', marginBottom: '1.25rem',
@@ -229,9 +256,9 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ color: '#64748b', fontSize: '0.73rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Est. Rental Cost</div>
+              <div style={{ color: '#64748b', fontSize: '0.73rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Est. Total Rental</div>
               <div style={{ color: '#10b981', fontWeight: 800, fontFamily: "'Space Grotesk', sans-serif", fontSize: '1.2rem' }}>
-                ~₹{estimatedCost.toLocaleString()}
+                ₹{estimatedCost.toLocaleString()}
               </div>
             </div>
           </div>
@@ -243,7 +270,7 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
           id="borrow-message"
           value={form.message}
           onChange={e => set('message', e.target.value)}
-          placeholder="Hi, I need this for... I'll take good care of it!"
+          placeholder="Hi, I need this for a shoot/project... I will take good care of it!"
           rows={3}
           style={{
             ...inputStyle('message'),

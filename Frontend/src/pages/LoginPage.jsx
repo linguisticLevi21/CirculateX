@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 
 const LoginPage = ({ onNavigate }) => {
-  const { addToast: showToast } = useApp();
+  const { addToast: showToast, loadUserProfile, fetchRequests } = useApp();
   const [tab, setTab] = useState('login'); // 'login' | 'register'
   
   // Login State
@@ -67,6 +67,8 @@ const LoginPage = ({ onNavigate }) => {
         showToast(channelMsg, 'success');
       } else if (data.data?.accessToken) {
         localStorage.setItem('token', data.data.accessToken);
+        if (loadUserProfile) loadUserProfile(data.data.accessToken);
+        if (fetchRequests) fetchRequests();
         showToast('Logged in successfully!', 'success');
         onNavigate('main');
       }
@@ -110,6 +112,8 @@ const LoginPage = ({ onNavigate }) => {
       }
 
       localStorage.setItem('token', data.data.accessToken);
+      if (loadUserProfile) loadUserProfile(data.data.accessToken);
+      if (fetchRequests) fetchRequests();
       const successText = tab === 'register' 
         ? 'Account verified and created successfully! Welcome to CirculateX.' 
         : 'Logged in successfully!';
@@ -170,6 +174,8 @@ const LoginPage = ({ onNavigate }) => {
         showToast(channelMsg, 'success');
       } else if (data.data?.accessToken) {
         localStorage.setItem('token', data.data.accessToken);
+        if (loadUserProfile) loadUserProfile(data.data.accessToken);
+        if (fetchRequests) fetchRequests();
         showToast('Account created successfully! Welcome to CirculateX.', 'success');
         onNavigate('main');
       }

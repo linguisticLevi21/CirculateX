@@ -33,17 +33,21 @@ const LendPage = ({ onNavigate }) => {
     const e = validate();
     if (Object.keys(e).length > 0) { setErrors(e); return; }
     setSubmitting(true);
-    await new Promise(r => setTimeout(r, 900)); // simulate async
-    addListing({
-      title: form.title.trim(),
-      category: form.category,
-      description: form.description.trim(),
-      pricePerDay: +form.pricePerDay,
-      deposit: +form.deposit,
-    });
-    addToast(`🎉 "${form.title}" listed successfully!`, 'success');
-    setSuccess(true);
-    setSubmitting(false);
+    try {
+      await addListing({
+        title: form.title.trim(),
+        category: form.category,
+        description: form.description.trim(),
+        pricePerDay: +form.pricePerDay,
+        deposit: +form.deposit,
+      });
+      addToast(`🎉 "${form.title}" listed successfully!`, 'success');
+      setSuccess(true);
+    } catch (err) {
+      console.error('Error listing item:', err);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const inputStyle = (field) => ({

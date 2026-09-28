@@ -21,13 +21,37 @@ if (!process.env.GEMINI_API_KEY) {
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
 
-// ── Text / chat model ─────────────────────────────────────────────────────────
+// List of fallback candidate models for chat/text generation
+const FLASH_MODELS = [
+  'gemini-3.7-flash',
+  'gemini-3.5-flash',
+  'gemini-flash-latest'
+];
 
 /**
- * Returns the gemini-1.5-flash model instance.
- * Flash is cheaper, faster, and perfectly sufficient for our use-case.
+ * Helper with timeout to generate text using Gemini Flash model.
  */
-const geminiFlash = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+const generateWithFallback = async (prompt) => {
+  let lastError;
+  for (const modelName of FLASH_MODELS) {
+    try {
+      const model = genAI.getGenerativeModel({ model: modelName });
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error(`Timeout on ${modelName}`)), 3000)
+      );
+      const result = await Promise.race([model.generateContent(prompt), timeoutPromise]);
+      return result;
+    } catch (err) {
+      lastError = err;
+      console.warn(`Gemini model ${modelName} skipped (${err.message})`);
+    }
+  }
+  throw lastError || new Error('No Gemini flash models available');
+};
+
+const geminiFlash = {
+  generateContent: generateWithFallback
+};
 
 // ── Embedding helper ──────────────────────────────────────────────────────────
 
