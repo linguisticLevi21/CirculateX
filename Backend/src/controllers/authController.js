@@ -342,7 +342,22 @@ const verifyOtpLogin = asyncHandler(async (req, res) => {
  * req.user is already set by the protect middleware.
  */
 const getMe = asyncHandler(async (req, res) => {
-  return sendSuccess(res, 200, req.user.toSafeObject());
+  return sendSuccess(res, 200, { user: req.user.toSafeObject() });
+});
+
+/**
+ * PATCH /api/auth/profile
+ * Allows authenticated user to update their name, location, and phone.
+ */
+const updateProfile = asyncHandler(async (req, res) => {
+  const { name, location, phone } = req.body;
+  const updates = {};
+  if (name && name.trim()) updates.name = name.trim();
+  if (location !== undefined) updates.location = location.trim();
+  if (phone) updates.phone = phone.replace(/\D/g, '').slice(-10);
+
+  const updatedUser = await User.findByIdAndUpdate(req.user._id, updates, { new: true });
+  return sendSuccess(res, 200, { user: updatedUser.toSafeObject() }, 'Profile updated successfully');
 });
 
 /**
@@ -404,4 +419,4 @@ const logout = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, null, 'Logged out successfully');
 });
 
-module.exports = { register, login, verifyOtpLogin, getMe, refresh, logout };
+module.exports = { register, login, verifyOtpLogin, getMe, updateProfile, refresh, logout };

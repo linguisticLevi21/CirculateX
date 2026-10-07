@@ -62,6 +62,7 @@ router.post('/register', registerValidation, authController.register);
 router.post('/login', loginValidation, authController.login);
 router.post('/verify-otp', authController.verifyOtpLogin);
 router.get('/me', protect, authController.getMe);
+router.patch('/profile', protect, authController.updateProfile);
 router.post('/refresh', authController.refresh);
 router.post('/logout', protect, authController.logout);
 

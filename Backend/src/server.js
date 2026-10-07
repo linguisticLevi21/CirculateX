@@ -24,6 +24,7 @@ const reviewRoutes  = require('./routes/reviewRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 const disputeRoutes = require('./routes/disputeRoutes');
 const uploadRoutes  = require('./routes/uploadRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 
 // ── App Setup ──────────────────────────────────────────────────────────────────
 const app = express();
@@ -82,6 +83,7 @@ app.use('/api/reviews',  reviewRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/disputes', disputeRoutes);
 app.use('/api/upload',   uploadRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // ── 404 + Error Handlers ──────────────────────────────────────────────────────
 app.use((req, res) => sendError(res, 404, `Route ${req.originalUrl} not found`, 'ROUTE_NOT_FOUND'));

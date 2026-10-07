@@ -215,9 +215,9 @@ const LendPage = ({ onNavigate }) => {
             cursor: 'pointer', marginBottom: '1.25rem',
           }}
         >
-          <option value="" style={{ background: '#13131f', color: '#64748b' }}>Select a category</option>
+          <option value="" style={{ background: '#1c2236', color: '#64748b' }}>Select a category</option>
           {CATEGORIES.map(c => (
-            <option key={c} value={c} style={{ background: '#13131f', color: '#f1f5f9' }}>
+            <option key={c} value={c} style={{ background: '#1c2236', color: '#f1f5f9' }}>
               {CATEGORY_EMOJI[c]} {c}
             </option>
           ))}
@@ -323,3 +323,4 @@ const LendPage = ({ onNavigate }) => {
 };
 
 export default LendPage;
+

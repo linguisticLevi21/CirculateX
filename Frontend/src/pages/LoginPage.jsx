@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 
 const LoginPage = ({ onNavigate }) => {
-  const { addToast: showToast, loadUserProfile, fetchRequests } = useApp();
+  const { addToast: showToast, loadUserProfile, setCurrentUser, fetchRequests } = useApp();
   const [tab, setTab] = useState('login'); // 'login' | 'register'
   
   // Login State
@@ -67,6 +67,11 @@ const LoginPage = ({ onNavigate }) => {
         showToast(channelMsg, 'success');
       } else if (data.data?.accessToken) {
         localStorage.setItem('token', data.data.accessToken);
+        const authedUser = data.data.user;
+        if (authedUser) {
+          localStorage.setItem('cx_user', JSON.stringify(authedUser));
+          if (setCurrentUser) setCurrentUser(authedUser);
+        }
         if (loadUserProfile) loadUserProfile(data.data.accessToken);
         if (fetchRequests) fetchRequests();
         showToast('Logged in successfully!', 'success');
@@ -112,6 +117,11 @@ const LoginPage = ({ onNavigate }) => {
       }
 
       localStorage.setItem('token', data.data.accessToken);
+      const authedUser = data.data.user;
+      if (authedUser) {
+        localStorage.setItem('cx_user', JSON.stringify(authedUser));
+        if (setCurrentUser) setCurrentUser(authedUser);
+      }
       if (loadUserProfile) loadUserProfile(data.data.accessToken);
       if (fetchRequests) fetchRequests();
       const successText = tab === 'register' 
@@ -174,6 +184,11 @@ const LoginPage = ({ onNavigate }) => {
         showToast(channelMsg, 'success');
       } else if (data.data?.accessToken) {
         localStorage.setItem('token', data.data.accessToken);
+        const authedUser = data.data.user;
+        if (authedUser) {
+          localStorage.setItem('cx_user', JSON.stringify(authedUser));
+          if (setCurrentUser) setCurrentUser(authedUser);
+        }
         if (loadUserProfile) loadUserProfile(data.data.accessToken);
         if (fetchRequests) fetchRequests();
         showToast('Account created successfully! Welcome to CirculateX.', 'success');
@@ -196,14 +211,32 @@ const LoginPage = ({ onNavigate }) => {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      padding: '4rem 1.5rem',
-      background: 'radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.2), #0a0a0f 70%)'
+      padding: '5rem 1.5rem',
+      background: 'var(--bg-primary)',
+      position: 'relative',
+      overflow: 'hidden',
     }}>
+      {/* Ambient blobs */}
       <div style={{
-        background: 'rgba(18, 18, 24, 0.85)',
-        backdropFilter: 'blur(24px)',
-        border: '1px solid rgba(139, 92, 246, 0.25)',
-        borderRadius: '20px',
+        position: 'absolute', top: '-10%', left: '30%',
+        width: '500px', height: '500px', borderRadius: '50%',
+        background: 'radial-gradient(circle, rgba(139,92,246,0.18) 0%, transparent 70%)',
+        filter: 'blur(80px)', pointerEvents: 'none',
+      }} />
+      <div style={{
+        position: 'absolute', bottom: '-5%', right: '10%',
+        width: '400px', height: '400px', borderRadius: '50%',
+        background: 'radial-gradient(circle, rgba(236,72,153,0.12) 0%, transparent 70%)',
+        filter: 'blur(80px)', pointerEvents: 'none',
+      }} />
+
+      <div style={{
+        background: 'rgba(22, 27, 39, 0.8)',
+        backdropFilter: 'blur(32px)',
+        WebkitBackdropFilter: 'blur(32px)',
+        border: '1px solid rgba(255, 255, 255, 0.09)',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.1), 0 24px 60px rgba(0,0,0,0.6)',
+        borderRadius: '24px',
         padding: '2.5rem',
         width: '100%',
         maxWidth: '480px',
@@ -211,31 +244,45 @@ const LoginPage = ({ onNavigate }) => {
         textAlign: 'center'
       }}>
         {/* Header */}
-        <h2 style={{
-          fontSize: '2rem',
-          fontWeight: 700,
-          color: '#fff',
-          fontFamily: "'Space Grotesk', sans-serif",
-          marginBottom: '0.5rem',
-          background: 'linear-gradient(135deg, #c084fc, #38bdf8)',
-          WebkitBackgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
-        }}>
-          CirculateX
-        </h2>
-        
-        <p style={{ color: '#94a3b8', fontSize: '0.95rem', marginBottom: '1.5rem' }}>
-          Peer-to-peer equipment & gadget lending platform
-        </p>
+        <div style={{ marginBottom: '1.75rem', textAlign: 'center' }}>
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', gap: '0.55rem',
+            marginBottom: '1rem',
+          }}>
+            <div style={{
+              width: '34px', height: '34px', borderRadius: '10px',
+              background: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '1rem', fontWeight: 800, color: '#fff',
+              boxShadow: '0 0 18px rgba(139,92,246,0.5)',
+            }}>✦</div>
+            <span style={{
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: '1.4rem', fontWeight: 700, color: '#e8edf5',
+              letterSpacing: '-0.03em',
+            }}>Circulate<span style={{ color: '#a78bfa' }}>X</span></span>
+          </div>
+          <h2 style={{
+            fontSize: '1.6rem', fontWeight: 800,
+            color: '#e8edf5',
+            fontFamily: "'Space Grotesk', sans-serif",
+            marginBottom: '0.4rem', letterSpacing: '-0.03em',
+          }}>
+            {tab === 'login' ? 'Welcome back' : 'Create your account'}
+          </h2>
+          <p style={{ color: 'rgba(200,210,230,0.5)', fontSize: '0.9rem' }}>
+            {tab === 'login' ? 'Sign in to your CirculateX account' : 'Join the peer-to-peer lending community'}
+          </p>
+        </div>
 
         {/* Tab Switcher */}
         <div style={{
           display: 'flex',
-          background: 'rgba(255, 255, 255, 0.05)',
-          borderRadius: '12px',
+          background: 'rgba(255, 255, 255, 0.04)',
+          borderRadius: '14px',
           padding: '4px',
           marginBottom: '1.5rem',
-          border: '1px solid rgba(255, 255, 255, 0.08)'
+          border: '1px solid rgba(255, 255, 255, 0.07)',
         }}>
           <button
             type="button"
@@ -243,14 +290,16 @@ const LoginPage = ({ onNavigate }) => {
             style={{
               flex: 1,
               padding: '0.6rem 0',
-              borderRadius: '8px',
+              borderRadius: '10px',
               border: 'none',
-              background: tab === 'login' ? 'linear-gradient(135deg, #8b5cf6, #7c3aed)' : 'transparent',
-              color: tab === 'login' ? '#fff' : '#94a3b8',
-              fontWeight: 600,
-              fontSize: '0.9rem',
+              background: tab === 'login' ? 'linear-gradient(135deg, #8b5cf6, #ec4899)' : 'transparent',
+              color: tab === 'login' ? '#fff' : 'rgba(200,210,230,0.5)',
+              fontWeight: 700,
+              fontSize: '0.88rem',
               cursor: 'pointer',
-              transition: 'all 0.2s',
+              transition: 'all 0.25s ease',
+              fontFamily: 'Inter, sans-serif',
+              boxShadow: tab === 'login' ? '0 2px 12px rgba(139,92,246,0.35)' : 'none',
             }}
           >
             Sign In
@@ -261,14 +310,16 @@ const LoginPage = ({ onNavigate }) => {
             style={{
               flex: 1,
               padding: '0.6rem 0',
-              borderRadius: '8px',
+              borderRadius: '10px',
               border: 'none',
-              background: tab === 'register' ? 'linear-gradient(135deg, #8b5cf6, #7c3aed)' : 'transparent',
-              color: tab === 'register' ? '#fff' : '#94a3b8',
-              fontWeight: 600,
-              fontSize: '0.9rem',
+              background: tab === 'register' ? 'linear-gradient(135deg, #8b5cf6, #ec4899)' : 'transparent',
+              color: tab === 'register' ? '#fff' : 'rgba(200,210,230,0.5)',
+              fontWeight: 700,
+              fontSize: '0.88rem',
               cursor: 'pointer',
-              transition: 'all 0.2s',
+              transition: 'all 0.25s ease',
+              fontFamily: 'Inter, sans-serif',
+              boxShadow: tab === 'register' ? '0 2px 12px rgba(139,92,246,0.35)' : 'none',
             }}
           >
             Create Account
@@ -536,7 +587,7 @@ const labelStyle = {
   display: 'block',
   fontSize: '0.8rem',
   fontWeight: 600,
-  color: '#cbd5e1',
+  color: 'rgba(200,210,230,0.7)',
   marginBottom: '0.35rem',
   fontFamily: 'Inter, sans-serif',
 };
@@ -544,11 +595,11 @@ const labelStyle = {
 const inputStyle = {
   width: '100%',
   padding: '0.8rem 1rem',
-  background: 'rgba(255, 255, 255, 0.04)',
+  background: 'rgba(255, 255, 255, 0.05)',
   border: '1px solid rgba(255, 255, 255, 0.1)',
-  borderRadius: '10px',
-  color: '#fff',
-  fontSize: '0.95rem',
+  borderRadius: '12px',
+  color: '#e8edf5',
+  fontSize: '0.92rem',
   fontFamily: 'Inter, sans-serif',
   outline: 'none',
   boxSizing: 'border-box',
@@ -558,16 +609,17 @@ const inputStyle = {
 const btnStyle = {
   width: '100%',
   padding: '0.9rem',
-  background: 'linear-gradient(135deg, #8b5cf6, #06b6d4)',
+  background: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
   border: 'none',
-  borderRadius: '10px',
+  borderRadius: '12px',
   color: '#fff',
   fontSize: '0.95rem',
-  fontWeight: 600,
+  fontWeight: 700,
   cursor: 'pointer',
-  transition: 'all 0.2s',
+  transition: 'all 0.25s ease',
   marginTop: '0.5rem',
-  boxShadow: '0 4px 15px rgba(139, 92, 246, 0.3)',
+  boxShadow: '0 4px 20px rgba(139, 92, 246, 0.4)',
+  fontFamily: 'Inter, sans-serif',
 };
 
 export default LoginPage;

@@ -7,6 +7,7 @@ const router = express.Router();
 router.use(protect);
 
 router.post('/release', escrowController.release);
+router.post('/claim',   escrowController.claim);
 router.get('/my',       escrowController.getMy);
 
 module.exports = router;

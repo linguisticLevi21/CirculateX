@@ -133,11 +133,24 @@ const CATEGORY_GRADIENTS = {
 const API_BASE = 'http://localhost:5000/api';
 
 export const AppProvider = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('cx_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
   const [token, setToken] = useState(() => localStorage.getItem('token') || '');
   const [listings, setListings] = useState(MOCK_LISTINGS);
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [myBorrows, setMyBorrows] = useState([]);
+  const [paymentsHistory, setPaymentsHistory] = useState([]);
+  const [paymentSummary, setPaymentSummary] = useState({
+    activeEscrowBalance: 18000,
+    totalReleasedRefunds: 12000,
+    totalLenderEarnings: 4200,
+    activeEscrowsCount: 2,
+    recentTransactions: [],
+  });
   const [toasts, setToasts] = useState([]);
   const [escrowBalance, setEscrowBalance] = useState(18000);
   const [socket, setSocket] = useState(null);
@@ -153,26 +166,62 @@ export const AppProvider = ({ children }) => {
   // ── Fetch Current User Profile ───────────────────────────────────────────────
   const loadUserProfile = useCallback(async (authToken) => {
     if (!authToken) {
-      setCurrentUser(null);
+      const savedUser = localStorage.getItem('cx_user');
+      setCurrentUser(savedUser ? JSON.parse(savedUser) : null);
       return;
     }
     try {
       const res = await fetch(`${API_BASE}/auth/me`, {
         headers: { Authorization: `Bearer ${authToken}` },
       });
-      const data = await res.json();
-      if (res.ok && data.data?.user) {
-        setCurrentUser(data.data.user);
-      } else {
-        // Token expired or invalid
+      if (res.status === 401) {
         localStorage.removeItem('token');
-        setToken('');
+        localStorage.removeItem('cx_user');
         setCurrentUser(null);
+        return;
+      }
+      const data = await res.json();
+      const userData = data.data?.user || data.data;
+      if (res.ok && userData && (userData.name || userData._id)) {
+        setCurrentUser(userData);
+        localStorage.setItem('cx_user', JSON.stringify(userData));
       }
     } catch {
-      // Backend offline or unreachable
+      const savedUser = localStorage.getItem('cx_user');
+      if (savedUser) setCurrentUser(JSON.parse(savedUser));
     }
   }, []);
+
+  // ── Update Display Profile Name ─────────────────────────────────────────────
+  const updateUserProfile = async ({ name, phone, location }) => {
+    const currentToken = localStorage.getItem('token');
+    let updated = { ...(currentUser || {}), name, phone, location };
+
+    if (currentToken) {
+      try {
+        const res = await fetch(`${API_BASE}/auth/profile`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${currentToken}`,
+          },
+          body: JSON.stringify({ name, phone, location }),
+        });
+        const data = await res.json();
+        const userData = data.data?.user || data.data;
+        if (res.ok && userData) {
+          updated = userData;
+        }
+      } catch (err) {
+        console.warn('Backend update profile error, saving locally:', err.message);
+      }
+    }
+
+    setCurrentUser(updated);
+    localStorage.setItem('cx_user', JSON.stringify(updated));
+    addToast(`Account name updated to "${name}"!`, 'success');
+    return updated;
+  };
 
   // ── Fetch All Listings ───────────────────────────────────────────────────────
   const fetchListings = useCallback(async () => {
@@ -199,7 +248,6 @@ export const AppProvider = ({ children }) => {
           postedAt: new Date(item.createdAt).getTime(),
         }));
 
-        // Combine backend items with standard catalog mock items (avoiding duplicates)
         const combined = [...backendItems];
         MOCK_LISTINGS.forEach(mock => {
           if (!combined.some(b => b.title.toLowerCase() === mock.title.toLowerCase())) {
@@ -208,7 +256,6 @@ export const AppProvider = ({ children }) => {
         });
         setListings(combined);
       } else {
-        // Fallback to local storage + mock
         const saved = localStorage.getItem('cx_listings');
         setListings(saved ? [...MOCK_LISTINGS, ...JSON.parse(saved)] : MOCK_LISTINGS);
       }
@@ -218,11 +265,10 @@ export const AppProvider = ({ children }) => {
     }
   }, [currentUser]);
 
-  // ── Fetch Requests (Incoming for Lenders, Outgoing for Borrowers) ─────────────
+  // ── Fetch Requests (Incoming & Outgoing) ─────────────────────────────────────
   const fetchRequests = useCallback(async () => {
     const currentToken = localStorage.getItem('token');
     if (!currentToken) {
-      // Load local shared requests fallback for offline simulation
       try {
         const localIncoming = JSON.parse(localStorage.getItem('cx_incoming_requests') || '[]');
         const localOutgoing = JSON.parse(localStorage.getItem('cx_outgoing_requests') || '[]');
@@ -233,7 +279,6 @@ export const AppProvider = ({ children }) => {
     }
 
     try {
-      // Incoming
       const inRes = await fetch(`${API_BASE}/requests/incoming`, {
         headers: { Authorization: `Bearer ${currentToken}` },
       });
@@ -242,7 +287,6 @@ export const AppProvider = ({ children }) => {
         setIncomingRequests(inData.data.requests);
       }
 
-      // Outgoing
       const outRes = await fetch(`${API_BASE}/requests/outgoing`, {
         headers: { Authorization: `Bearer ${currentToken}` },
       });
@@ -255,6 +299,40 @@ export const AppProvider = ({ children }) => {
     }
   }, []);
 
+  // ── Fetch Payment Summary & History ─────────────────────────────────────────
+  const fetchPaymentSummary = useCallback(async () => {
+    const currentToken = localStorage.getItem('token');
+    if (!currentToken) {
+      try {
+        const localPayments = JSON.parse(localStorage.getItem('cx_payments') || '[]');
+        setPaymentsHistory(localPayments);
+      } catch {}
+      return;
+    }
+
+    try {
+      const [sumRes, histRes] = await Promise.all([
+        fetch(`${API_BASE}/payments/summary`, { headers: { Authorization: `Bearer ${currentToken}` } }),
+        fetch(`${API_BASE}/payments/history`, { headers: { Authorization: `Bearer ${currentToken}` } }),
+      ]);
+
+      const sumData = await sumRes.json();
+      const histData = await histRes.json();
+
+      if (sumRes.ok && sumData.data) {
+        setPaymentSummary(sumData.data);
+        if (sumData.data.activeEscrowBalance !== undefined) {
+          setEscrowBalance(sumData.data.activeEscrowBalance || 18000);
+        }
+      }
+      if (histRes.ok && histData.data?.payments) {
+        setPaymentsHistory(histData.data.payments);
+      }
+    } catch (err) {
+      console.warn('Could not fetch payment summary:', err.message);
+    }
+  }, []);
+
   // ── Initial Setup & Socket.io Connection ────────────────────────────────────
   useEffect(() => {
     const savedToken = localStorage.getItem('token') || '';
@@ -264,10 +342,10 @@ export const AppProvider = ({ children }) => {
     }
     fetchListings();
     fetchRequests();
-  }, [loadUserProfile, fetchListings, fetchRequests]);
+    fetchPaymentSummary();
+  }, [loadUserProfile, fetchListings, fetchRequests, fetchPaymentSummary]);
 
   useEffect(() => {
-    // Setup Socket.io real-time connection
     const currentToken = localStorage.getItem('token');
     const s = io('http://localhost:5000', {
       auth: { token: currentToken || undefined },
@@ -285,10 +363,10 @@ export const AppProvider = ({ children }) => {
       addToast(`${title}: ${msg}`, 'info');
       fetchRequests();
       fetchListings();
+      fetchPaymentSummary();
     });
 
     s.on('borrow_request_created', (req) => {
-      console.log('📥 New Borrow Request Received:', req);
       addToast(`📥 New borrow request for "${req.listingId?.title || 'your listing'}"!`, 'success');
       fetchRequests();
     });
@@ -296,15 +374,21 @@ export const AppProvider = ({ children }) => {
     s.on('request_updated', () => {
       fetchRequests();
       fetchListings();
+      fetchPaymentSummary();
     });
 
     setSocket(s);
 
-    // Cross-tab storage listener so two tabs communicate instantly
     const handleStorageChange = (e) => {
-      if (e.key === 'cx_incoming_requests' || e.key === 'cx_outgoing_requests' || e.key === 'cx_listings') {
+      if (
+        e.key === 'cx_incoming_requests' ||
+        e.key === 'cx_outgoing_requests' ||
+        e.key === 'cx_listings' ||
+        e.key === 'cx_payments'
+      ) {
         fetchRequests();
         fetchListings();
+        fetchPaymentSummary();
       }
     };
     window.addEventListener('storage', handleStorageChange);
@@ -313,7 +397,7 @@ export const AppProvider = ({ children }) => {
       s.disconnect();
       window.removeEventListener('storage', handleStorageChange);
     };
-  }, [addToast, fetchRequests, fetchListings]);
+  }, [addToast, fetchRequests, fetchListings, fetchPaymentSummary]);
 
   // ── Add Listing ─────────────────────────────────────────────────────────────
   const addListing = async (listing) => {
@@ -374,7 +458,6 @@ export const AppProvider = ({ children }) => {
   // ── Create Borrow Request ───────────────────────────────────────────────────
   const createBorrowRequest = async ({ listingId, itemTitle, startDate, endDate, message, pricePerDay = 300, deposit = 5000, lenderId }) => {
     const currentToken = localStorage.getItem('token');
-    let backendSuccess = false;
 
     if (currentToken && listingId && !String(listingId).startsWith('mock-') && !String(listingId).startsWith('user-')) {
       try {
@@ -393,12 +476,9 @@ export const AppProvider = ({ children }) => {
         });
         const data = await res.json();
         if (res.ok) {
-          backendSuccess = true;
           addToast(`📥 Borrow request sent to lender!`, 'success');
           fetchRequests();
           return { success: true, data: data.data?.request };
-        } else {
-          console.warn('Backend request failed:', data.message);
         }
       } catch (err) {
         console.warn('Error sending borrow request to backend:', err.message);
@@ -437,30 +517,162 @@ export const AppProvider = ({ children }) => {
       createdAt: new Date().toISOString(),
     };
 
-    // Save to outgoing for current user
     setMyBorrows(prev => {
       const updated = [mockRequest, ...prev];
       localStorage.setItem('cx_outgoing_requests', JSON.stringify(updated));
       return updated;
     });
 
-    // Save to incoming for lender
     const currentIncoming = JSON.parse(localStorage.getItem('cx_incoming_requests') || '[]');
     const updatedIncoming = [mockRequest, ...currentIncoming];
     localStorage.setItem('cx_incoming_requests', JSON.stringify(updatedIncoming));
     setIncomingRequests(updatedIncoming);
 
-    // Trigger local toast
     addToast(`📥 Borrow request for "${itemTitle}" sent to lender!`, 'success');
+    return { success: true, data: mockRequest };
+  };
 
-    // Also simulate socket broadcast if connected
-    if (socket) {
-      socket.emit('new_message', {
-        text: `Borrow request for ${itemTitle}`,
-      });
+  // ── Process Payment & Lock Escrow ───────────────────────────────────────────
+  const processPayment = async ({ requestId, method = 'UPI', upiId, cardNumber, bankName }) => {
+    const currentToken = localStorage.getItem('token');
+
+    if (currentToken && requestId && !String(requestId).startsWith('req-')) {
+      try {
+        const res = await fetch(`${API_BASE}/payments/checkout`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${currentToken}`,
+          },
+          body: JSON.stringify({
+            requestId,
+            method,
+            upiId,
+            cardNumber,
+            bankName,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          addToast('🎉 Payment processed! Security deposit locked in escrow.', 'success');
+          fetchRequests();
+          fetchListings();
+          fetchPaymentSummary();
+          return { success: true, data: data.data };
+        }
+      } catch (err) {
+        console.warn('Backend payment checkout error:', err.message);
+      }
     }
 
-    return { success: true, data: mockRequest };
+    // Local fallback checkout simulation
+    const paymentId = `PAY_CX_${Date.now()}`;
+    const targetReq = myBorrows.find(r => r._id === requestId || r.id === requestId) ||
+                      incomingRequests.find(r => r._id === requestId || r.id === requestId);
+
+    const rentalCost = targetReq?.totalCost || 600;
+    const depositAmount = targetReq?.depositAmount || targetReq?.listingId?.deposit || 5000;
+    const totalAmount = rentalCost + depositAmount + 49;
+
+    const mockPayment = {
+      _id: `pay-${Date.now()}`,
+      paymentId,
+      requestId,
+      itemTitle: targetReq?.listingId?.title || 'Rental Item',
+      rentalCost,
+      depositAmount,
+      platformFee: 49,
+      totalAmount,
+      method,
+      status: 'SUCCESS',
+      escrowStatus: 'HELD',
+      createdAt: new Date().toISOString(),
+    };
+
+    setPaymentsHistory(prev => {
+      const updated = [mockPayment, ...prev];
+      localStorage.setItem('cx_payments', JSON.stringify(updated));
+      return updated;
+    });
+
+    // Update request to APPROVED / ACTIVE
+    setMyBorrows(prev => prev.map(r => (r._id === requestId || r.id === requestId) ? { ...r, status: 'APPROVED' } : r));
+    setIncomingRequests(prev => prev.map(r => (r._id === requestId || r.id === requestId) ? { ...r, status: 'APPROVED' } : r));
+    setEscrowBalance(b => b + depositAmount);
+
+    addToast('🎉 Payment confirmed! Security deposit is locked in Escrow Vault.', 'success');
+    return {
+      success: true,
+      data: {
+        payment: mockPayment,
+        receipt: mockPayment,
+      },
+    };
+  };
+
+  // ── Release Escrow (Safe Return Confirmation) ───────────────────────────────
+  const releaseEscrow = async (requestId) => {
+    const currentToken = localStorage.getItem('token');
+
+    if (currentToken && !String(requestId).startsWith('req-')) {
+      try {
+        const res = await fetch(`${API_BASE}/escrow/release`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${currentToken}`,
+          },
+          body: JSON.stringify({ requestId }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          addToast('💸 Item return confirmed! Security deposit refunded to borrower.', 'success');
+          fetchRequests();
+          fetchListings();
+          fetchPaymentSummary();
+          return { success: true };
+        }
+      } catch (err) {
+        console.warn('Release escrow error:', err.message);
+      }
+    }
+
+    // Local fallback
+    setIncomingRequests(prev => prev.map(r => (r._id === requestId || r.id === requestId) ? { ...r, status: 'RETURNED' } : r));
+    setMyBorrows(prev => prev.map(r => (r._id === requestId || r.id === requestId) ? { ...r, status: 'RETURNED' } : r));
+    setPaymentsHistory(prev => prev.map(p => p.requestId === requestId ? { ...p, escrowStatus: 'RELEASED' } : p));
+    setEscrowBalance(b => Math.max(0, b - 5000));
+
+    addToast('💸 Item return confirmed! Deposit refunded to borrower.', 'success');
+    return { success: true };
+  };
+
+  // ── Claim Damage / Escrow Deduction ─────────────────────────────────────────
+  const claimEscrow = async ({ requestId, reason, deductionAmount }) => {
+    const currentToken = localStorage.getItem('token');
+    if (currentToken && !String(requestId).startsWith('req-')) {
+      try {
+        const res = await fetch(`${API_BASE}/escrow/claim`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${currentToken}`,
+          },
+          body: JSON.stringify({ requestId, reason, deductionAmount }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          addToast('⚠️ Escrow claim filed. Our dispute team has been notified.', 'info');
+          fetchRequests();
+          fetchPaymentSummary();
+          return { success: true };
+        }
+      } catch (err) {}
+    }
+
+    setIncomingRequests(prev => prev.map(r => (r._id === requestId || r.id === requestId) ? { ...r, status: 'DISPUTED' } : r));
+    addToast('⚠️ Escrow claim filed. Dispute opened for condition check.', 'info');
+    return { success: true };
   };
 
   // ── Approve Borrow Request ──────────────────────────────────────────────────
@@ -477,6 +689,7 @@ export const AppProvider = ({ children }) => {
           addToast('✅ Request Approved! Security deposit held in escrow.', 'success');
           fetchRequests();
           fetchListings();
+          fetchPaymentSummary();
           return { success: true };
         }
       } catch (err) {
@@ -484,7 +697,6 @@ export const AppProvider = ({ children }) => {
       }
     }
 
-    // Local state fallback
     setIncomingRequests(prev => {
       const updated = prev.map(r => (r._id === requestId || r.id === requestId) ? { ...r, status: 'APPROVED' } : r);
       localStorage.setItem('cx_incoming_requests', JSON.stringify(updated));
@@ -520,7 +732,6 @@ export const AppProvider = ({ children }) => {
       }
     }
 
-    // Local state fallback
     setIncomingRequests(prev => {
       const updated = prev.map(r => (r._id === requestId || r.id === requestId) ? { ...r, status: 'REJECTED' } : r);
       localStorage.setItem('cx_incoming_requests', JSON.stringify(updated));
@@ -535,9 +746,9 @@ export const AppProvider = ({ children }) => {
     return { success: true };
   };
 
-  // ── Logout ──────────────────────────────────────────────────────────────────
   const logout = () => {
     localStorage.removeItem('token');
+    localStorage.removeItem('cx_user');
     setToken('');
     setCurrentUser(null);
     setIncomingRequests([]);
@@ -551,18 +762,26 @@ export const AppProvider = ({ children }) => {
     <AppContext.Provider
       value={{
         currentUser,
+        setCurrentUser,
         token,
         loadUserProfile,
+        updateUserProfile,
         logout,
         listings,
         addListing,
         fetchListings,
         incomingRequests,
         myBorrows,
+        paymentsHistory,
+        paymentSummary,
+        processPayment,
+        releaseEscrow,
+        claimEscrow,
         createBorrowRequest,
         approveRequest,
         rejectRequest,
         fetchRequests,
+        fetchPaymentSummary,
         pendingIncomingCount,
         toasts,
         addToast,

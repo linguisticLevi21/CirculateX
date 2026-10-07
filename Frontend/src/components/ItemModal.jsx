@@ -29,7 +29,7 @@ const ItemModal = ({ item, onClose, onBorrow }) => {
       <div
         onClick={e => e.stopPropagation()}
         style={{
-          background: '#13131f',
+          background: 'var(--bg-card)',
           border: '1px solid rgba(139,92,246,0.25)',
           borderRadius: '24px',
           maxWidth: '560px',
@@ -192,3 +192,4 @@ const ItemModal = ({ item, onClose, onBorrow }) => {
 };
 
 export default ItemModal;
+

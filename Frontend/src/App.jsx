@@ -20,7 +20,7 @@ const AppInner = () => {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0a0a0f' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }}>
       <Navbar onNavigate={navigate} currentPage={page} />
 
       {page === 'home'      && <HomePage      onNavigate={navigate} />}
