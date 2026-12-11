@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AppProvider } from './context/AppContext';
 import Navbar from './components/Navbar';
 import ToastContainer from './components/ToastContainer';
+import CopilotDrawer from './components/CopilotDrawer';
 import HomePage from './pages/HomePage';
 import MainPage from './pages/MainPage';
 import BorrowPage from './pages/BorrowPage';
@@ -30,6 +31,7 @@ const AppInner = () => {
       {page === 'dashboard' && <DashboardPage onNavigate={navigate} />}
       {page === 'login'     && <LoginPage     onNavigate={navigate} />}
 
+      <CopilotDrawer onNavigate={navigate} />
       <ToastContainer />
     </div>
   );

@@ -39,6 +39,8 @@ const EscrowTransaction = require('../models/EscrowTransaction');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
 const { validationResult } = require('express-validator');
+const { delCacheByPrefix } = require('../config/redis');
+const { TOPICS, publishEvent } = require('../config/kafka');
 
 const PLATFORM_FEE = 49;
 
@@ -167,6 +169,12 @@ const create = asyncHandler(async (req, res) => {
     io.to(lenderRoom).emit('borrow_request_created', populatedRequest);
   }
 
+  publishEvent(TOPICS.REQUEST_EVENTS, 'REQUEST_CREATED', {
+    entityId: borrowRequest._id,
+    actorId: req.user._id,
+    payload: { listingId, totalDays, totalCost, depositAmount },
+  });
+
   return sendSuccess(res, 201, { request: populatedRequest }, 'Borrow request sent to lender');
 });
 
@@ -228,6 +236,13 @@ const approve = asyncHandler(async (req, res) => {
 
   // Reserve listing so another borrower cannot book it while this borrower checks out
   await Listing.findByIdAndUpdate(borrowRequest.listingId._id || borrowRequest.listingId, { available: false });
+  await delCacheByPrefix('listings:');
+
+  publishEvent(TOPICS.REQUEST_EVENTS, 'REQUEST_APPROVED', {
+    entityId: borrowRequest._id,
+    actorId: req.user._id,
+    payload: { listingId: borrowRequest.listingId._id || borrowRequest.listingId },
+  });
 
   const io = getSocketIO();
   if (io) {
@@ -278,6 +293,12 @@ const reject = asyncHandler(async (req, res) => {
   borrowRequest.status = 'REJECTED';
   await borrowRequest.save();
 
+  publishEvent(TOPICS.REQUEST_EVENTS, 'REQUEST_REJECTED', {
+    entityId: borrowRequest._id,
+    actorId: req.user._id,
+    payload: { listingId: borrowRequest.listingId._id || borrowRequest.listingId },
+  });
+
   const io = getSocketIO();
   if (io) {
     const borrowerRoom = `user_${borrowRequest.borrowerId}`;
@@ -326,7 +347,14 @@ const cancel = asyncHandler(async (req, res) => {
 
   if (wasApproved) {
     await Listing.findByIdAndUpdate(borrowRequest.listingId._id || borrowRequest.listingId, { available: true });
+    await delCacheByPrefix('listings:');
   }
+
+  publishEvent(TOPICS.REQUEST_EVENTS, 'REQUEST_CANCELLED', {
+    entityId: borrowRequest._id,
+    actorId: req.user._id,
+    payload: { reason: borrowRequest.cancelReason },
+  });
 
   const io = getSocketIO();
   if (io) {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { authApi } from '../services/api';
+import BrandLogo from '../components/BrandLogo';
 
 const LoginPage = ({ onNavigate }) => {
   const { addToast, setSession, refreshAll } = useApp();
@@ -141,16 +142,8 @@ const LoginPage = ({ onNavigate }) => {
         width: '100%', maxWidth: '460px', textAlign: 'center',
       }}>
         <div style={{ marginBottom: '1.5rem' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
-            <div style={{
-              width: '32px', height: '32px', borderRadius: '9px',
-              background: 'linear-gradient(135deg, #0f172a, #2563eb)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '0.9rem', fontWeight: 800, color: '#fff',
-            }}>✦</div>
-            <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
-              Circulate<span style={{ color: '#2563eb' }}>X</span>
-            </span>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.9rem' }}>
+            <BrandLogo variant="dark" size="lg" />
           </div>
           <h2 style={{ fontSize: '1.55rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.35rem' }}>
             {tab === 'login' ? 'Welcome back' : 'Create your account'}

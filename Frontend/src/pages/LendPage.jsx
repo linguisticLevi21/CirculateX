@@ -180,10 +180,10 @@ const LendPage = ({ onNavigate }) => {
 
         <div className="fintech-card" style={{ padding: '2rem' }}>
           <h1 style={{ fontSize: '1.7rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.3rem' }}>
-            📤 Lend an Item
+            List an item
           </h1>
           <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '1.75rem' }}>
-            Set your daily price and refundable security deposit. Borrowers pay per day via Escrow.
+            Set your daily price and refundable security deposit. Borrowers pay per day via escrow.
           </p>
 
           <div style={{ marginBottom: '1.15rem' }}>
@@ -334,7 +334,7 @@ const LendPage = ({ onNavigate }) => {
             className="btn-primary-dark"
             style={{ width: '100%', padding: '0.95rem', fontSize: '0.98rem' }}
           >
-            {submitting ? 'Posting listing...' : '🚀 Publish Listing'}
+            {submitting ? 'Publishing...' : 'Publish listing'}
           </button>
         </div>
       </div>

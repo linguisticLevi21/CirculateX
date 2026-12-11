@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { agentApi } from '../services/api';
 import PaymentModal from '../components/PaymentModal';
 import ReceiptModal from '../components/ReceiptModal';
 import ChatModal from '../components/ChatModal';
@@ -53,6 +54,8 @@ const DashboardPage = ({ onNavigate }) => {
   const [settleModalReq, setSettleModalReq] = useState(null);
   const [settleDeduction, setSettleDeduction] = useState('0');
   const [settleNote, setSettleNote] = useState('');
+  const [triageData, setTriageData] = useState(null);
+  const [triageLoading, setTriageLoading] = useState(false);
 
   const [reviewModalReq, setReviewModalReq] = useState(null);
   const [reviewRating, setReviewRating] = useState(5);
@@ -455,9 +458,24 @@ const DashboardPage = ({ onNavigate }) => {
 
                                 {isDisputed && (
                                   <button
-                                    onClick={() => { setSettleModalReq(req); setSettleDeduction('0'); setSettleNote(''); }}
+                                    onClick={async () => {
+                                      setSettleModalReq(req);
+                                      setSettleDeduction('0');
+                                      setSettleNote('');
+                                      setTriageData(null);
+                                      setTriageLoading(true);
+                                      try {
+                                        const res = await agentApi.triageDispute(reqId);
+                                        if (res.data?.triage) {
+                                          setTriageData(res.data.triage);
+                                          setSettleDeduction(String(res.data.triage.suggestedDeduction ?? 0));
+                                        }
+                                      } catch {} finally {
+                                        setTriageLoading(false);
+                                      }
+                                    }}
                                     style={{ padding: '0.45rem 0.95rem', borderRadius: '8px', background: '#fef3c7', border: '1px solid #fde68a', color: '#92400e', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
-                                  >⚖️ Settle Dispute</button>
+                                  >Settle dispute</button>
                                 )}
                               </div>
                             </div>
@@ -735,10 +753,24 @@ const DashboardPage = ({ onNavigate }) => {
       {settleModalReq && (
         <div onClick={() => setSettleModalReq(null)} style={overlayStyle}>
           <form onClick={(e) => e.stopPropagation()} onSubmit={submitSettle} style={modalBoxStyle}>
-            <h3 style={{ color: '#0f172a', marginBottom: '0.4rem' }}>⚖️ Settle Escrow Dispute</h3>
-            <p style={{ color: '#64748b', fontSize: '0.84rem', marginBottom: '1rem' }}>
+            <h3 style={{ color: '#0f172a', marginBottom: '0.4rem' }}>Settle Escrow Dispute</h3>
+            <p style={{ color: '#64748b', fontSize: '0.84rem', marginBottom: '0.85rem' }}>
               Deposit held: ₹{settleModalReq.depositAmount?.toLocaleString()}. Remaining balance refunds to borrower.
             </p>
+            {triageLoading && (
+              <div style={{ padding: '0.65rem', borderRadius: '10px', background: '#f8fafc', fontSize: '0.8rem', color: '#475569', marginBottom: '0.85rem' }}>
+                Analyzing chat history and claim details...
+              </div>
+            )}
+            {triageData && (
+              <div style={{ padding: '0.75rem 0.9rem', borderRadius: '12px', background: '#eff6ff', border: '1px solid rgba(37,99,235,0.2)', marginBottom: '0.9rem', fontSize: '0.8rem' }}>
+                <div style={{ fontWeight: 700, color: '#1d4ed8', marginBottom: '0.25rem' }}>Assistant Triage Summary</div>
+                <div style={{ color: '#334155', marginBottom: '0.25rem' }}>{triageData.recommendation}</div>
+                <div style={{ color: '#475569' }}>
+                  Suggested deduction: <strong>₹{triageData.suggestedDeduction}</strong> · Suggested refund: <strong>₹{triageData.suggestedRefund}</strong>
+                </div>
+              </div>
+            )}
             <label style={modalLabel}>Final Deduction (₹)</label>
             <input
               type="number" min="0" max={settleModalReq.depositAmount}

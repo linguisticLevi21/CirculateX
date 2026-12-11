@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
+import BrandLogo from './BrandLogo';
 
 const Navbar = ({ onNavigate, currentPage }) => {
   const { currentUser, logout, pendingIncomingCount, approvedAwaitingPayCount } = useApp();
@@ -67,30 +68,9 @@ const Navbar = ({ onNavigate, currentPage }) => {
         {/* Brand */}
         <div
           onClick={() => onNavigate('home')}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', flexShrink: 0 }}
+          style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', flexShrink: 0 }}
         >
-          <div style={{
-            width: '30px', height: '30px', borderRadius: '9px',
-            background: isHeroTop
-              ? 'rgba(255,255,255,0.2)'
-              : 'linear-gradient(135deg, #0f172a, #2563eb)',
-            border: isHeroTop ? '1px solid rgba(255,255,255,0.35)' : 'none',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: '0.85rem', fontWeight: 800, color: '#fff',
-            flexShrink: 0,
-            transition: 'all 0.25s ease',
-          }}>
-            ✦
-          </div>
-          <span style={{
-            fontFamily: "'Plus Jakarta Sans', sans-serif",
-            fontSize: '1.15rem', fontWeight: 800,
-            color: isHeroTop ? '#ffffff' : '#0f172a',
-            letterSpacing: '-0.03em',
-            transition: 'color 0.25s ease',
-          }}>
-            Circulate<span style={{ color: isHeroTop ? '#bae6fd' : '#2563eb' }}>X</span>
-          </span>
+          <BrandLogo variant={isHeroTop ? 'light' : 'dark'} size="md" />
         </div>
 
         {/* Center Navigation */}

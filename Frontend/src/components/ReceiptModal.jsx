@@ -1,4 +1,5 @@
 import React from 'react';
+import BrandLogo from './BrandLogo';
 
 const ReceiptModal = ({ payment, isOpen, onClose }) => {
   if (!isOpen || !payment) return null;
@@ -39,10 +40,8 @@ const ReceiptModal = ({ payment, isOpen, onClose }) => {
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.35rem', borderBottom: '1px solid rgba(15,23,42,0.08)', paddingBottom: '1rem' }}>
           <div>
-            <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
-              Circulate<span style={{ color: '#2563eb' }}>X</span> Receipt
-            </div>
-            <div style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '2px' }}>Official Escrow Payment Voucher</div>
+            <BrandLogo variant="dark" size="md" />
+            <div style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '4px' }}>Official Escrow Payment Voucher</div>
           </div>
 
           <div style={{

@@ -11,6 +11,8 @@ const Payment = require('../models/Payment');
 const Dispute = require('../models/Dispute');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
+const { delCacheByPrefix } = require('../config/redis');
+const { TOPICS, publishEvent } = require('../config/kafka');
 
 const getSocketIO = () => {
   try {
@@ -92,6 +94,18 @@ const release = asyncHandler(async (req, res) => {
   await Listing.findByIdAndUpdate(borrowRequest.listingId._id, {
     available: true,
     $inc: { totalLends: 1 },
+  });
+
+  await Promise.all([
+    delCacheByPrefix('listings:'),
+    delCacheByPrefix(`summary:${borrowRequest.borrowerId._id}`),
+    delCacheByPrefix(`summary:${borrowRequest.lenderId}`),
+  ]);
+
+  publishEvent(TOPICS.ESCROW_EVENTS, 'ESCROW_RELEASED', {
+    entityId: escrow._id,
+    actorId: req.user._id,
+    payload: { requestId: borrowRequest._id, refundedAmount: escrow.amount },
   });
 
   // 4. Socket.io notification to borrower
@@ -193,6 +207,17 @@ const claim = asyncHandler(async (req, res) => {
     io.to(borrowerRoom).emit('request_updated', borrowRequest);
   }
 
+  await Promise.all([
+    delCacheByPrefix(`summary:${borrowRequest.borrowerId._id}`),
+    delCacheByPrefix(`summary:${borrowRequest.lenderId}`),
+  ]);
+
+  publishEvent(TOPICS.ESCROW_EVENTS, 'ESCROW_DISPUTED', {
+    entityId: escrow._id,
+    actorId: req.user._id,
+    payload: { requestId: borrowRequest._id, deduction, reason: claimReason },
+  });
+
   return sendSuccess(res, 200, { escrow, request: borrowRequest }, 'Escrow claim registered. Dispute opened.');
 });
 
@@ -253,6 +278,18 @@ const settle = asyncHandler(async (req, res) => {
   await Listing.findByIdAndUpdate(borrowRequest.listingId._id || borrowRequest.listingId, {
     available: true,
     $inc: { totalLends: 1 },
+  });
+
+  await Promise.all([
+    delCacheByPrefix('listings:'),
+    delCacheByPrefix(`summary:${borrowRequest.borrowerId}`),
+    delCacheByPrefix(`summary:${borrowRequest.lenderId}`),
+  ]);
+
+  publishEvent(TOPICS.ESCROW_EVENTS, 'ESCROW_SETTLED', {
+    entityId: escrow._id,
+    actorId: req.user._id,
+    payload: { requestId: borrowRequest._id, deduction, refund, status: escrow.status },
   });
 
   const io = getSocketIO();

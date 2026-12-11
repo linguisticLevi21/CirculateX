@@ -9,6 +9,9 @@ const cookieParser = require('cookie-parser');
 const rateLimit = require('express-rate-limit');
 
 const connectDB = require('./config/db');
+const { initRedis, getCacheStatus } = require('./config/redis');
+const { initKafka, getKafkaStatus } = require('./config/kafka');
+const { handleDomainEvent } = require('./workers/eventConsumer');
 const errorHandler = require('./middleware/errorHandler');
 const { sendSuccess, sendError } = require('./utils/response');
 const { initSocket } = require('./utils/socket');
@@ -24,6 +27,7 @@ const messageRoutes = require('./routes/messageRoutes');
 const disputeRoutes = require('./routes/disputeRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const agentRoutes = require('./routes/agentRoutes');
 
 // ── App Setup ──────────────────────────────────────────────────────────────────
 const app = express();
@@ -37,8 +41,19 @@ app.use(cors({
 }));
 
 // ── Rate Limiting ──────────────────────────────────────────────────────────────
-const generalLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false });
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
+const isProd = process.env.NODE_ENV === 'production';
+const generalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isProd ? 300 : 5000,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isProd ? 30 : 500,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 app.use('/api/', generalLimiter);
 app.use('/api/auth/', authLimiter);
@@ -63,8 +78,11 @@ app.get('/api/health', async (req, res) => {
       reviews: true,
       chat: true,
       disputes: true,
+      agenticCopilot: true,
       cloudinaryUpload: !!process.env.CLOUDINARY_CLOUD_NAME,
     },
+    cache: getCacheStatus(),
+    events: getKafkaStatus(),
   });
 });
 
@@ -78,6 +96,7 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/disputes', disputeRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/agent', agentRoutes);
 
 // ── 404 + Error Handlers ──────────────────────────────────────────────────────
 app.use((req, res) => sendError(res, 404, `Route ${req.originalUrl} not found`, 'ROUTE_NOT_FOUND'));
@@ -88,6 +107,8 @@ const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
   await connectDB();
+  initRedis();
+  await initKafka(handleDomainEvent);
 
   const io = initSocket(httpServer);
   app.set('io', io);  // accessible in controllers via req.app.get('io')

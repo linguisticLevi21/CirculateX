@@ -193,10 +193,10 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
 
         <div className="fintech-card" style={{ padding: '2rem' }}>
           <h1 style={{ fontSize: '1.7rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.3rem' }}>
-            📥 Borrow by the Day
+            Request rental
           </h1>
           <p style={{ color: '#64748b', fontSize: '0.9rem', marginBottom: '1.75rem' }}>
-            Pick your start and return dates. Pricing is calculated per day and secured by Escrow.
+            Select your start and return dates. Total rental is calculated per day.
           </p>
 
           <div style={{ marginBottom: '1.25rem' }}>
@@ -329,7 +329,7 @@ const BorrowPage = ({ onNavigate, prefillItem }) => {
             className="btn-primary-dark"
             style={{ width: '100%', padding: '0.95rem', fontSize: '0.98rem' }}
           >
-            {submitting ? 'Sending request...' : '📩 Send Borrow Request'}
+            {submitting ? 'Sending request...' : 'Send borrow request'}
           </button>
         </div>
       </div>

@@ -10,6 +10,8 @@ const EscrowTransaction = require('../models/EscrowTransaction');
 const Listing = require('../models/Listing');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
+const { getCache, setCache, delCacheByPrefix } = require('../config/redis');
+const { TOPICS, publishEvent } = require('../config/kafka');
 
 const getSocketIO = () => {
   try {
@@ -127,6 +129,25 @@ const checkout = asyncHandler(async (req, res) => {
 
   await Listing.findByIdAndUpdate(borrowRequest.listingId._id, { available: false });
 
+  await Promise.all([
+    delCacheByPrefix('listings:'),
+    delCacheByPrefix(`summary:${borrowRequest.borrowerId._id}`),
+    delCacheByPrefix(`summary:${borrowRequest.lenderId._id}`),
+  ]);
+
+  publishEvent(TOPICS.ESCROW_EVENTS, 'ESCROW_FUNDED', {
+    entityId: escrow._id,
+    actorId: req.user._id,
+    payload: {
+      requestId: borrowRequest._id,
+      paymentId: payment.paymentId,
+      rentalCost,
+      depositAmount,
+      totalAmount,
+      method,
+    },
+  });
+
   // 4. Real-time notifications via Socket.io
   const io = getSocketIO();
   if (io) {
@@ -188,6 +209,12 @@ const getHistory = asyncHandler(async (req, res) => {
  */
 const getSummary = asyncHandler(async (req, res) => {
   const userId = req.user._id;
+  const cacheKey = `summary:${userId}`;
+  const cached = await getCache(cacheKey);
+  if (cached) {
+    res.set('X-Cache', 'HIT');
+    return sendSuccess(res, 200, cached);
+  }
 
   const [heldEscrows, releasedEscrows, releasedPayments, pendingPayments, payments] = await Promise.all([
     EscrowTransaction.find({
@@ -226,7 +253,7 @@ const getSummary = asyncHandler(async (req, res) => {
   const totalLenderEarnings = releasedPayments.reduce((sum, p) => sum + (p.rentalCost || 0), 0);
   const pendingLenderEarnings = pendingPayments.reduce((sum, p) => sum + (p.rentalCost || 0), 0);
 
-  return sendSuccess(res, 200, {
+  const summary = {
     activeEscrowBalance,
     heldAsBorrower,
     totalReleasedRefunds,
@@ -234,7 +261,11 @@ const getSummary = asyncHandler(async (req, res) => {
     pendingLenderEarnings,
     activeEscrowsCount: heldEscrows.length,
     recentTransactions: payments,
-  });
+  };
+
+  await setCache(cacheKey, summary, 30);
+  res.set('X-Cache', 'MISS');
+  return sendSuccess(res, 200, summary);
 });
 
 /**

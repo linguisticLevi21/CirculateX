@@ -174,16 +174,16 @@ const MainPage = ({ onNavigate, initialSearch = '' }) => {
               fontFamily: "'Plus Jakarta Sans', sans-serif",
               fontSize: 'clamp(1.7rem, 3vw, 2.25rem)',
               fontWeight: 800, color: '#0f172a', letterSpacing: '-0.03em', marginBottom: '0.2rem',
-            }}>Marketplace</h1>
+            }}>Browse rentals</h1>
             <p style={{ color: '#64748b', fontSize: '0.92rem' }}>
               {loadingListings
-                ? 'Loading listings...'
-                : `${availableCount} item${availableCount !== 1 ? 's' : ''} ready to borrow by the day`}
+                ? 'Loading items...'
+                : `${availableCount} item${availableCount !== 1 ? 's' : ''} available right now`}
             </p>
           </div>
 
           <button id="marketplace-lend-btn" onClick={() => onNavigate('lend')} className="btn-primary-blue">
-            + Lend an Item
+            List an item
           </button>
         </div>
 

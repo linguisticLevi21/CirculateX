@@ -31,12 +31,20 @@ const BorrowRequest = require('../models/BorrowRequest');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
 const { validationResult } = require('express-validator');
+const { getCache, setCache, delCacheByPrefix } = require('../config/redis');
 
 /**
  * GET /api/listings
- * Public — browse all listings with search, filter, sort, pagination.
+ * Public — browse all listings with search, filter, sort, pagination (Redis cached).
  */
 const getAll = asyncHandler(async (req, res) => {
+  const cacheKey = `listings:${JSON.stringify(req.query)}`;
+  const cached = await getCache(cacheKey);
+  if (cached) {
+    res.set('X-Cache', 'HIT');
+    return sendSuccess(res, 200, cached);
+  }
+
   const {
     search,
     category,
@@ -100,7 +108,7 @@ const getAll = asyncHandler(async (req, res) => {
     Listing.countDocuments(query),
   ]);
 
-  return sendSuccess(res, 200, {
+  const payload = {
     listings,
     pagination: {
       page: pageNum,
@@ -108,7 +116,11 @@ const getAll = asyncHandler(async (req, res) => {
       total,
       pages: Math.ceil(total / limitNum),
     },
-  });
+  };
+
+  await setCache(cacheKey, payload, 60);
+  res.set('X-Cache', 'MISS');
+  return sendSuccess(res, 200, payload);
 });
 
 /**
@@ -179,6 +191,7 @@ const create = asyncHandler(async (req, res) => {
     lenderId: req.user._id,
   });
 
+  await delCacheByPrefix('listings:');
   return sendSuccess(res, 201, { listing }, 'Listing created successfully');
 });
 
@@ -209,6 +222,7 @@ const update = asyncHandler(async (req, res) => {
     { new: true, runValidators: true }
   );
 
+  await delCacheByPrefix('listings:');
   return sendSuccess(res, 200, { listing: updatedListing }, 'Listing updated');
 });
 
@@ -247,6 +261,7 @@ const remove = asyncHandler(async (req, res) => {
   }
 
   await listing.deleteOne();
+  await delCacheByPrefix('listings:');
 
   return sendSuccess(res, 200, null, 'Listing deleted successfully');
 });

@@ -8,23 +8,31 @@ export const API_BASE = import.meta.env.VITE_API_URL || `${API_ORIGIN}/api`;
 
 const getToken = () => localStorage.getItem('token') || '';
 
+let refreshPromise = null;
+
 async function tryRefreshToken() {
-  try {
-    const res = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const newToken = data?.data?.accessToken;
-    if (newToken) {
-      localStorage.setItem('token', newToken);
-      return newToken;
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const newToken = data?.data?.accessToken;
+      if (newToken) {
+        localStorage.setItem('token', newToken);
+        return newToken;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
     }
-    return null;
-  } catch {
-    return null;
-  }
+  })();
+  return refreshPromise;
 }
 
 async function request(path, { method = 'GET', body, headers = {}, isFormData = false, retry = true } = {}) {
@@ -130,4 +138,9 @@ export const uploadApi = {
     formData.append('image', file);
     return request('/upload/image', { method: 'POST', body: formData, isFormData: true });
   },
+};
+
+export const agentApi = {
+  chat: (message) => request('/agent/chat', { method: 'POST', body: { message } }),
+  triageDispute: (requestId) => request('/agent/triage-dispute', { method: 'POST', body: { requestId } }),
 };

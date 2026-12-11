@@ -153,13 +153,18 @@ export const AppProvider = ({ children }) => {
     try {
       const res = await listingsApi.getAll({ limit: 50 });
       const raw = res.data?.listings || [];
-      setListings(raw.map((item) => normalizeListing(item, currentUser?._id)));
+      let savedUserId = null;
+      try {
+        const u = JSON.parse(localStorage.getItem('cx_user') || 'null');
+        savedUserId = u?._id || null;
+      } catch {}
+      setListings(raw.map((item) => normalizeListing(item, savedUserId)));
     } catch (err) {
       console.warn('Could not fetch listings:', err.message);
     } finally {
       setLoadingListings(false);
     }
-  }, [currentUser?._id]);
+  }, []);
 
   const fetchRequests = useCallback(async () => {
     if (!localStorage.getItem('token')) {
@@ -208,10 +213,13 @@ export const AppProvider = ({ children }) => {
     const savedToken = localStorage.getItem('token') || '';
     setToken(savedToken);
     if (savedToken) {
-      loadUserProfile(savedToken);
+      loadUserProfile(savedToken).then(() => refreshAll());
+    } else {
+      fetchListings();
     }
-    refreshAll();
-  }, [loadUserProfile, refreshAll]);
+    // Run only once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Socket.io connection synchronized with auth token
   useEffect(() => {
