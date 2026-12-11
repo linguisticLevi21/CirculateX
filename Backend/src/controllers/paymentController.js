@@ -46,10 +46,23 @@ const checkout = asyncHandler(async (req, res) => {
     return sendError(res, 403, 'You can only pay for your own borrow requests', 'FORBIDDEN');
   }
 
-  // Calculate pricing breakdown
-  const rentalCost = borrowRequest.totalCost || (borrowRequest.totalDays * (borrowRequest.listingId?.pricePerDay || 300));
-  const depositAmount = borrowRequest.depositAmount || borrowRequest.listingId?.deposit || 5000;
-  const platformFee = 49;
+  if (borrowRequest.status === 'PENDING') {
+    return sendError(res, 409, 'Waiting for lender to accept this request before escrow checkout', 'AWAITING_LENDER_APPROVAL');
+  }
+
+  if (borrowRequest.status !== 'APPROVED') {
+    return sendError(res, 409, `Cannot checkout a request with status '${borrowRequest.status}'`, 'INVALID_STATE_TRANSITION');
+  }
+
+  const existingPayment = await Payment.findOne({ requestId: borrowRequest._id, status: 'SUCCESS' });
+  if (existingPayment) {
+    return sendError(res, 409, 'Payment has already been completed for this request', 'ALREADY_PAID');
+  }
+
+  // Calculate pricing breakdown using request snapshot
+  const rentalCost = borrowRequest.totalCost;
+  const depositAmount = borrowRequest.depositAmount;
+  const platformFee = borrowRequest.platformFee ?? 49;
   const totalAmount = rentalCost + depositAmount + platformFee;
 
   const paymentId = `PAY_CX_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
@@ -80,29 +93,36 @@ const checkout = asyncHandler(async (req, res) => {
     },
     status: 'SUCCESS',
     escrowStatus: 'HELD',
-    notes: `Simulated checkout for "${borrowRequest.listingId?.title}"`,
+    notes: `Escrow checkout (${borrowRequest.totalDays} days) for "${borrowRequest.listingId?.title}"`,
   });
 
   // 2. Create or Update Escrow Record to HELD
   let escrow = await EscrowTransaction.findOne({ requestId: borrowRequest._id });
   if (escrow) {
+    escrow.paymentId = payment._id;
     escrow.status = 'HELD';
     escrow.amount = depositAmount;
+    escrow.rentalAmount = rentalCost;
+    escrow.platformFee = platformFee;
     escrow.heldAt = new Date();
     await escrow.save();
   } else {
     escrow = await EscrowTransaction.create({
       requestId: borrowRequest._id,
+      paymentId: payment._id,
       borrowerId: borrowRequest.borrowerId._id,
       lenderId: borrowRequest.lenderId._id,
       amount: depositAmount,
+      rentalAmount: rentalCost,
+      platformFee,
       status: 'HELD',
       heldAt: new Date(),
     });
   }
 
-  // 3. Update BorrowRequest status to APPROVED/ACTIVE and mark listing on loan
-  borrowRequest.status = 'APPROVED';
+  // 3. Activate rental & ensure listing is marked on loan
+  borrowRequest.status = 'ACTIVE';
+  borrowRequest.paidAt = new Date();
   await borrowRequest.save();
 
   await Listing.findByIdAndUpdate(borrowRequest.listingId._id, { available: false });
@@ -113,8 +133,8 @@ const checkout = asyncHandler(async (req, res) => {
     const lenderRoom = `user_${borrowRequest.lenderId._id}`;
     io.to(lenderRoom).emit('notification', {
       type: 'PAYMENT_RECEIVED',
-      title: 'Payment & Escrow Secured! 💰',
-      message: `${req.user.name || 'Borrower'} completed checkout of ₹${totalAmount.toLocaleString()}. ₹${depositAmount.toLocaleString()} is locked in Escrow Vault.`,
+      title: 'Escrow Funded — Rental Active!',
+      message: `${req.user.name || 'Borrower'} paid ₹${totalAmount.toLocaleString()} (₹${depositAmount.toLocaleString()} deposit locked in escrow). Hand over "${borrowRequest.listingId?.title}".`,
       paymentId: payment.paymentId,
       requestId: borrowRequest._id,
       createdAt: new Date(),
@@ -133,6 +153,7 @@ const checkout = asyncHandler(async (req, res) => {
         paymentId,
         date: new Date(),
         itemTitle: borrowRequest.listingId?.title,
+        totalDays: borrowRequest.totalDays,
         rentalCost,
         depositAmount,
         platformFee,
@@ -141,7 +162,7 @@ const checkout = asyncHandler(async (req, res) => {
         escrowLocked: true,
       },
     },
-    'Payment successful! Security deposit is now securely held in escrow vault.'
+    'Payment successful! Rental is now active and deposit is locked in escrow.'
   );
 });
 
@@ -168,37 +189,49 @@ const getHistory = asyncHandler(async (req, res) => {
 const getSummary = asyncHandler(async (req, res) => {
   const userId = req.user._id;
 
-  const [heldEscrows, releasedEscrows, lenderEarnings, payments] = await Promise.all([
+  const [heldEscrows, releasedEscrows, releasedPayments, pendingPayments, payments] = await Promise.all([
     EscrowTransaction.find({
       $or: [{ borrowerId: userId }, { lenderId: userId }],
-      status: 'HELD',
+      status: { $in: ['HELD', 'DISPUTED'] },
     }),
     EscrowTransaction.find({
       borrowerId: userId,
-      status: 'RELEASED',
+      status: { $in: ['RELEASED', 'REFUNDED'] },
     }),
     Payment.find({
       lenderId: userId,
       status: 'SUCCESS',
+      escrowStatus: 'RELEASED',
+    }),
+    Payment.find({
+      lenderId: userId,
+      status: 'SUCCESS',
+      escrowStatus: 'HELD',
     }),
     Payment.find({
       $or: [{ borrowerId: userId }, { lenderId: userId }],
     })
       .sort({ createdAt: -1 })
-      .limit(5)
+      .limit(10)
       .populate('listingId', 'title category')
       .populate('borrowerId', 'name')
       .populate('lenderId', 'name'),
   ]);
 
   const activeEscrowBalance = heldEscrows.reduce((sum, e) => sum + (e.amount || 0), 0);
-  const totalReleasedRefunds = releasedEscrows.reduce((sum, e) => sum + (e.amount || 0), 0);
-  const totalLenderEarnings = lenderEarnings.reduce((sum, p) => sum + (p.rentalCost || 0), 0);
+  const heldAsBorrower = heldEscrows
+    .filter((e) => e.borrowerId.toString() === userId.toString())
+    .reduce((sum, e) => sum + (e.amount || 0), 0);
+  const totalReleasedRefunds = releasedEscrows.reduce((sum, e) => sum + (e.refundedAmount || e.amount || 0), 0);
+  const totalLenderEarnings = releasedPayments.reduce((sum, p) => sum + (p.rentalCost || 0), 0);
+  const pendingLenderEarnings = pendingPayments.reduce((sum, p) => sum + (p.rentalCost || 0), 0);
 
   return sendSuccess(res, 200, {
     activeEscrowBalance,
+    heldAsBorrower,
     totalReleasedRefunds,
     totalLenderEarnings,
+    pendingLenderEarnings,
     activeEscrowsCount: heldEscrows.length,
     recentTransactions: payments,
   });

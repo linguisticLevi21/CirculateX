@@ -2,14 +2,9 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 
 const Navbar = ({ onNavigate, currentPage }) => {
-  const { currentUser, logout, pendingIncomingCount, myBorrows, listings } = useApp();
+  const { currentUser, logout, pendingIncomingCount, approvedAwaitingPayCount } = useApp();
 
-  const myListingsCount = listings.filter(l =>
-    l.lender === 'You' ||
-    (currentUser && (l.lenderId === currentUser._id || l.lenderId?._id === currentUser._id || l.lender === currentUser.name))
-  ).length;
-
-  const totalBadges = pendingIncomingCount + myBorrows.length;
+  const totalActionAlerts = pendingIncomingCount + approvedAwaitingPayCount;
   const userInitial = (currentUser?.name || currentUser?.phone || currentUser?.email || 'U').charAt(0).toUpperCase();
   const displayName = currentUser?.name?.split(' ')[0] || 'Account';
 
@@ -102,7 +97,7 @@ const Navbar = ({ onNavigate, currentPage }) => {
             onMouseLeave={e => { e.currentTarget.style.color = currentPage === 'dashboard' ? '#c4b5fd' : 'rgba(200, 210, 230, 0.7)'; }}
           >
             Dashboard
-            {pendingIncomingCount > 0 && (
+            {totalActionAlerts > 0 && (
               <span style={{
                 position: 'absolute', top: '-4px', right: '0px',
                 minWidth: '18px', height: '18px', borderRadius: '9999px',
@@ -113,7 +108,7 @@ const Navbar = ({ onNavigate, currentPage }) => {
                 boxShadow: '0 0 10px rgba(236,72,153,0.6)',
                 animation: 'pulse 1.5s infinite',
               }}>
-                {pendingIncomingCount}
+                {totalActionAlerts}
               </span>
             )}
           </button>

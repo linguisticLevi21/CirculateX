@@ -113,11 +113,14 @@ const resolveDispute = asyncHandler(async (req, res) => {
   if (escrow) {
     if (resolution === 'DEPOSIT_RELEASED') {
       escrow.status = 'RELEASED';
-      escrow.releaseNote = `Admin resolved: ${adminNote}`;
+      escrow.refundedAmount = escrow.amount;
+      escrow.notes = `Admin resolved: ${adminNote}`;
       escrow.releasedAt = new Date();
     } else if (resolution === 'DEPOSIT_WITHHELD') {
       escrow.status = 'FORFEITED';
-      escrow.releaseNote = `Admin withheld deposit: ${adminNote}`;
+      escrow.deductedAmount = escrow.amount;
+      escrow.notes = `Admin withheld deposit: ${adminNote}`;
+      escrow.releasedAt = new Date();
     }
     await escrow.save();
   }

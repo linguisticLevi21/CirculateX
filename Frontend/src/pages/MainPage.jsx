@@ -6,12 +6,11 @@ const CATEGORIES = ['All', 'Electronics', 'Gaming', 'Cameras', 'Tools', 'Music',
 
 const SORT_OPTIONS = [
   { value: 'newest', label: 'Newest First' },
-  { value: 'price-asc', label: 'Price ↑' },
-  { value: 'price-desc', label: 'Price ↓' },
+  { value: 'price-asc', label: 'Price: Low to High' },
+  { value: 'price-desc', label: 'Price: High to Low' },
   { value: 'rating', label: 'Highest Rated' },
 ];
 
-/* ── Colour maps per category ─────────────────────────────────── */
 const CAT_COLOURS = {
   Electronics: { bg: 'linear-gradient(135deg, #1e293b, #0f172a)', pill: 'rgba(96,165,250,0.2)', pillText: '#93c5fd' },
   Gaming:      { bg: 'linear-gradient(135deg, #1e1b4b, #312e81)', pill: 'rgba(139,92,246,0.2)', pillText: '#c4b5fd' },
@@ -26,6 +25,7 @@ const CAT_COLOURS = {
 const ItemCard = ({ item, onClick }) => {
   const [hovered, setHovered] = useState(false);
   const colMap = CAT_COLOURS[item.category] || CAT_COLOURS.Other;
+  const coverImage = item.images?.[0];
 
   return (
     <div
@@ -41,66 +41,69 @@ const ItemCard = ({ item, onClick }) => {
         borderColor: hovered ? 'rgba(139,92,246,0.3)' : 'rgba(255,255,255,0.07)',
       }}
     >
-      {/* Image banner */}
+      {/* Image or gradient banner */}
       <div style={{
-        height: '145px',
+        height: '150px',
         background: item.imageBg || colMap.bg,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontSize: '3.5rem', position: 'relative', overflow: 'hidden',
       }}>
-        <span style={{ filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.4))' }}>{item.imageEmoji}</span>
+        {coverImage ? (
+          <img
+            src={coverImage}
+            alt={item.title}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        ) : (
+          <span style={{ filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.4))' }}>{item.imageEmoji}</span>
+        )}
 
-        {/* Availability pill */}
         <div style={{
           position: 'absolute', top: '0.7rem', right: '0.7rem',
           padding: '0.2rem 0.6rem', borderRadius: '9999px',
-          background: item.available ? 'rgba(16,185,129,0.2)' : 'rgba(244,63,94,0.2)',
-          border: `1px solid ${item.available ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)'}`,
+          background: item.available ? 'rgba(16,185,129,0.25)' : 'rgba(244,63,94,0.25)',
+          border: `1px solid ${item.available ? 'rgba(16,185,129,0.5)' : 'rgba(244,63,94,0.5)'}`,
           color: item.available ? '#6ee7b7' : '#fca5a5',
           fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.02em',
           backdropFilter: 'blur(8px)',
         }}>
           {item.available ? '● Available' : '● On Loan'}
         </div>
-
-        {/* Shimmer overlay on hover */}
-        {hovered && (
-          <div style={{
-            position: 'absolute', inset: 0,
-            background: 'linear-gradient(135deg, transparent 40%, rgba(255,255,255,0.06) 60%, transparent 80%)',
-            pointerEvents: 'none',
-          }} />
-        )}
       </div>
 
       {/* Card body */}
       <div style={{ padding: '1rem' }}>
-        {/* Category badge */}
-        <span style={{
-          display: 'inline-block',
-          padding: '0.18rem 0.65rem', borderRadius: '9999px',
-          background: colMap.pill, color: colMap.pillText,
-          fontSize: '0.7rem', fontWeight: 700,
-          marginBottom: '0.55rem', letterSpacing: '0.02em',
-        }}>
-          {item.category}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.55rem' }}>
+          <span style={{
+            display: 'inline-block',
+            padding: '0.18rem 0.65rem', borderRadius: '9999px',
+            background: colMap.pill, color: colMap.pillText,
+            fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.02em',
+          }}>
+            {item.category}
+          </span>
+          {item.condition && (
+            <span style={{ color: 'rgba(200,210,230,0.45)', fontSize: '0.68rem', fontWeight: 600 }}>
+              {item.condition}
+            </span>
+          )}
+        </div>
 
         <h3 style={{
           fontFamily: "'Space Grotesk', sans-serif",
-          color: '#e8edf5', fontSize: '0.92rem', fontWeight: 700,
-          marginBottom: '0.4rem', lineHeight: 1.35,
+          color: '#e8edf5', fontSize: '0.94rem', fontWeight: 700,
+          marginBottom: '0.45rem', lineHeight: 1.35,
           display: '-webkit-box', WebkitLineClamp: 2,
           WebkitBoxOrient: 'vertical', overflow: 'hidden',
+          minHeight: '2.5em',
         }}>
           {item.title}
         </h3>
 
-        {/* Lender info */}
         <div style={{
           display: 'flex', alignItems: 'center', gap: '0.4rem',
           marginBottom: '0.85rem', color: 'rgba(200,210,230,0.55)',
-          fontSize: '0.76rem',
+          fontSize: '0.76rem', overflow: 'hidden', whiteSpace: 'nowrap',
         }}>
           <div style={{
             width: '18px', height: '18px', borderRadius: '50%',
@@ -116,10 +119,9 @@ const ItemCard = ({ item, onClick }) => {
             {item.rating ? `${item.rating} ★` : 'New'}
           </span>
           <span>·</span>
-          <span>{item.distance}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.distance}</span>
         </div>
 
-        {/* Price row */}
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
           paddingTop: '0.65rem',
@@ -132,13 +134,13 @@ const ItemCard = ({ item, onClick }) => {
             }}>
               ₹{item.pricePerDay?.toLocaleString()}
             </span>
-            <span style={{ color: 'rgba(200,210,230,0.4)', fontSize: '0.73rem' }}>/day</span>
+            <span style={{ color: 'rgba(200,210,230,0.45)', fontSize: '0.73rem' }}>/day</span>
           </div>
           <div style={{
-            color: 'rgba(200,210,230,0.4)', fontSize: '0.71rem',
+            color: 'rgba(200,210,230,0.45)', fontSize: '0.72rem',
             display: 'flex', alignItems: 'center', gap: '0.25rem',
           }}>
-            🔒 ₹{item.deposit?.toLocaleString()}
+            🔒 ₹{item.deposit?.toLocaleString()} dep
           </div>
         </div>
       </div>
@@ -146,24 +148,28 @@ const ItemCard = ({ item, onClick }) => {
   );
 };
 
-/* ── Main Page ────────────────────────────────────────────────── */
 const MainPage = ({ onNavigate }) => {
-  const { listings } = useApp();
+  const { listings, loadingListings } = useApp();
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [sort, setSort] = useState('newest');
-  const [menuOpen, setMenuOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
 
   const filtered = useMemo(() => {
-    let items = listings.filter(item => {
-      const q = search.toLowerCase();
-      const matchSearch = item.title.toLowerCase().includes(q) ||
+    const q = search.trim().toLowerCase();
+    let items = listings.filter((item) => {
+      const matchSearch =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
-        (item.description || '').toLowerCase().includes(q);
+        (item.description || '').toLowerCase().includes(q) ||
+        (item.location || '').toLowerCase().includes(q);
       const matchCat = activeCategory === 'All' || item.category === activeCategory;
-      return matchSearch && matchCat;
+      const matchAvail = !onlyAvailable || item.available;
+      return matchSearch && matchCat && matchAvail;
     });
+
     switch (sort) {
       case 'price-asc':  items = [...items].sort((a, b) => a.pricePerDay - b.pricePerDay); break;
       case 'price-desc': items = [...items].sort((a, b) => b.pricePerDay - a.pricePerDay); break;
@@ -172,39 +178,59 @@ const MainPage = ({ onNavigate }) => {
       default: break;
     }
     return items;
-  }, [listings, search, activeCategory, sort]);
+  }, [listings, search, activeCategory, onlyAvailable, sort]);
 
-  const availableCount = filtered.filter(i => i.available).length;
+  const availableCount = filtered.filter((i) => i.available).length;
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', paddingTop: '76px' }}>
-
-      {/* Ambient glow */}
       <div style={{
         position: 'fixed', top: '60px', left: '25%', width: '600px', height: '300px',
         background: 'radial-gradient(circle, rgba(139,92,246,0.12) 0%, transparent 70%)',
         filter: 'blur(80px)', pointerEvents: 'none', zIndex: 0,
       }} />
 
-      {/* Header */}
-      <div style={{ position: 'relative', zIndex: 1, padding: '2rem 2rem 0' }}>
-        <div style={{ marginBottom: '1.5rem' }}>
-          <h1 style={{
-            fontFamily: "'Space Grotesk', sans-serif",
-            fontSize: 'clamp(1.6rem, 3vw, 2.2rem)',
-            fontWeight: 800, color: '#e8edf5', letterSpacing: '-0.03em',
-            marginBottom: '0.25rem',
-          }}>
-            Marketplace
-          </h1>
-          <p style={{ color: 'rgba(200,210,230,0.5)', fontSize: '0.9rem' }}>
-            {availableCount} item{availableCount !== 1 ? 's' : ''} available to borrow right now
-          </p>
+      <div style={{ position: 'relative', zIndex: 1, maxWidth: '1240px', margin: '0 auto', padding: '2rem 1.5rem 0' }}>
+        {/* Header Row */}
+        <div style={{
+          display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end',
+          flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem',
+        }}>
+          <div>
+            <h1 style={{
+              fontFamily: "'Space Grotesk', sans-serif",
+              fontSize: 'clamp(1.6rem, 3vw, 2.2rem)',
+              fontWeight: 800, color: '#e8edf5', letterSpacing: '-0.03em',
+              marginBottom: '0.25rem',
+            }}>
+              Marketplace
+            </h1>
+            <p style={{ color: 'rgba(200,210,230,0.55)', fontSize: '0.9rem' }}>
+              {loadingListings
+                ? 'Loading listings...'
+                : `${availableCount} item${availableCount !== 1 ? 's' : ''} available to borrow by the day`}
+            </p>
+          </div>
+
+          <button
+            id="marketplace-lend-btn"
+            onClick={() => onNavigate('lend')}
+            style={{
+              padding: '0.7rem 1.35rem', borderRadius: '12px',
+              background: 'linear-gradient(135deg, #10b981, #059669)',
+              color: '#fff', fontWeight: 700, fontSize: '0.88rem',
+              border: 'none', cursor: 'pointer',
+              boxShadow: '0 4px 20px rgba(16,185,129,0.35)',
+              fontFamily: 'Inter, sans-serif',
+            }}
+          >
+            + Lend an Item
+          </button>
         </div>
 
-        {/* Search + AI pill */}
-        <div style={{ display: 'flex', gap: '0.75rem', maxWidth: '680px', marginBottom: '1.25rem', alignItems: 'center' }}>
-          <div style={{ position: 'relative', flex: 1 }}>
+        {/* Search Bar */}
+        <div style={{ display: 'flex', gap: '0.75rem', maxWidth: '680px', marginBottom: '1.25rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', flex: '1 1 280px' }}>
             <span style={{
               position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)',
               color: 'rgba(200,210,230,0.35)', fontSize: '1rem', pointerEvents: 'none',
@@ -212,8 +238,8 @@ const MainPage = ({ onNavigate }) => {
             <input
               id="marketplace-search"
               value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search cameras, PS5, drills, or 'something to film videos'..."
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search cameras, PS5, tools, or city..."
               style={{
                 width: '100%',
                 padding: '0.8rem 1rem 0.8rem 2.75rem',
@@ -226,29 +252,25 @@ const MainPage = ({ onNavigate }) => {
                 boxSizing: 'border-box',
                 backdropFilter: 'blur(12px)',
               }}
-              onFocus={e => {
+              onFocus={(e) => {
                 e.target.style.borderColor = 'rgba(139,92,246,0.55)';
                 e.target.style.boxShadow = '0 0 0 3px rgba(139,92,246,0.12)';
               }}
-              onBlur={e => {
+              onBlur={(e) => {
                 e.target.style.borderColor = 'rgba(255,255,255,0.1)';
                 e.target.style.boxShadow = 'none';
               }}
             />
           </div>
 
-          <div style={{
-            padding: '0.72rem 1.1rem',
-            borderRadius: '14px',
-            background: 'linear-gradient(135deg, rgba(139,92,246,0.18), rgba(236,72,153,0.18))',
-            border: '1px solid rgba(139,92,246,0.35)',
-            color: '#c4b5fd', fontSize: '0.82rem', fontWeight: 700,
-            display: 'flex', alignItems: 'center', gap: '0.4rem',
-            whiteSpace: 'nowrap', fontFamily: 'Inter, sans-serif',
-            cursor: 'default', boxShadow: '0 0 16px rgba(139,92,246,0.15)',
-          }}>
-            ✨ AI Vector Search
-          </div>
+          <button
+            type="button"
+            onClick={() => setOnlyAvailable((v) => !v)}
+            className={`cat-chip ${onlyAvailable ? 'cat-chip-active' : ''}`}
+            style={{ padding: '0.75rem 1.05rem', borderRadius: '14px' }}
+          >
+            {onlyAvailable ? '● Available Only' : 'All Statuses'}
+          </button>
         </div>
 
         {/* Category + Sort row */}
@@ -257,7 +279,7 @@ const MainPage = ({ onNavigate }) => {
           flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.75rem',
         }}>
           <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-            {CATEGORIES.map(cat => (
+            {CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 id={`filter-${cat.toLowerCase()}`}
@@ -272,16 +294,16 @@ const MainPage = ({ onNavigate }) => {
           <select
             id="marketplace-sort"
             value={sort}
-            onChange={e => setSort(e.target.value)}
+            onChange={(e) => setSort(e.target.value)}
             style={{
-              padding: '0.45rem 0.9rem', borderRadius: '10px',
+              padding: '0.5rem 0.9rem', borderRadius: '10px',
               background: 'rgba(255,255,255,0.05)',
               border: '1px solid rgba(255,255,255,0.1)',
-              color: 'rgba(200,210,230,0.8)', fontSize: '0.8rem',
+              color: 'rgba(200,210,230,0.85)', fontSize: '0.82rem',
               outline: 'none', cursor: 'pointer', fontFamily: 'Inter, sans-serif',
             }}
           >
-            {SORT_OPTIONS.map(o => (
+            {SORT_OPTIONS.map((o) => (
               <option key={o.value} value={o.value} style={{ background: '#1c2236' }}>{o.label}</option>
             ))}
           </select>
@@ -289,95 +311,68 @@ const MainPage = ({ onNavigate }) => {
       </div>
 
       {/* Grid */}
-      <div style={{ position: 'relative', zIndex: 1 }}>
-        {filtered.length === 0 ? (
+      <div style={{ position: 'relative', zIndex: 1, maxWidth: '1240px', margin: '0 auto' }}>
+        {loadingListings ? (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+            gap: '1.25rem',
+            padding: '0 1.5rem 6rem',
+          }}>
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} style={{
+                height: '280px', borderRadius: '20px',
+                background: 'rgba(28,34,54,0.6)',
+                border: '1px solid rgba(255,255,255,0.06)',
+              }} />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
           <div style={{
             display: 'flex', flexDirection: 'column', alignItems: 'center',
-            justifyContent: 'center', padding: '6rem 2rem', textAlign: 'center',
+            justifyContent: 'center', padding: '5rem 2rem', textAlign: 'center',
           }}>
             <div style={{ fontSize: '3.5rem', marginBottom: '1rem', opacity: 0.6 }}>📦</div>
-            <p style={{ fontSize: '1rem', color: 'rgba(200,210,230,0.5)' }}>
-              No listings match your search.
+            <p style={{ fontSize: '1rem', color: 'rgba(200,210,230,0.55)', marginBottom: '1rem' }}>
+              {listings.length === 0
+                ? 'No listings posted yet. Be the first to lend an item!'
+                : 'No listings match your current filters.'}
             </p>
-            <button
-              onClick={() => { setSearch(''); setActiveCategory('All'); }}
-              style={{
-                marginTop: '1rem', background: 'none', border: 'none',
-                color: '#a78bfa', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem',
-              }}
-            >
-              Clear filters →
-            </button>
+            {listings.length === 0 ? (
+              <button
+                onClick={() => onNavigate('lend')}
+                style={{
+                  padding: '0.75rem 1.5rem', borderRadius: '12px',
+                  background: 'linear-gradient(135deg, #10b981, #059669)',
+                  border: 'none', color: '#fff', fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                + Post First Listing
+              </button>
+            ) : (
+              <button
+                onClick={() => { setSearch(''); setActiveCategory('All'); setOnlyAvailable(false); }}
+                style={{
+                  background: 'none', border: 'none',
+                  color: '#a78bfa', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem',
+                }}
+              >
+                Clear filters →
+              </button>
+            )}
           </div>
         ) : (
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
             gap: '1.25rem',
-            padding: '0 2rem 8rem',
+            padding: '0 1.5rem 6rem',
           }}>
-            {filtered.map(item => (
+            {filtered.map((item) => (
               <ItemCard key={item.id} item={item} onClick={setSelectedItem} />
             ))}
           </div>
         )}
-      </div>
-
-      {/* FAB */}
-      <div style={{
-        position: 'fixed', bottom: '2rem', right: '2rem',
-        display: 'flex', flexDirection: 'column', alignItems: 'flex-end',
-        gap: '0.75rem', zIndex: 100,
-      }}>
-        {menuOpen && (
-          <>
-            <button
-              id="corner-lend-btn"
-              onClick={() => { setMenuOpen(false); onNavigate('lend'); }}
-              style={{
-                display: 'flex', alignItems: 'center', gap: '0.6rem',
-                padding: '0.75rem 1.4rem', borderRadius: '9999px',
-                background: 'linear-gradient(135deg, #10b981, #059669)',
-                color: '#fff', fontWeight: 700, fontSize: '0.92rem',
-                border: 'none', cursor: 'pointer',
-                boxShadow: '0 4px 24px rgba(16,185,129,0.4)',
-                animation: 'fadeInUp 0.2s ease',
-                whiteSpace: 'nowrap', fontFamily: 'Inter, sans-serif',
-              }}
-            >📤 Lend an Item</button>
-            <button
-              id="corner-borrow-btn"
-              onClick={() => { setMenuOpen(false); onNavigate('borrow'); }}
-              style={{
-                display: 'flex', alignItems: 'center', gap: '0.6rem',
-                padding: '0.75rem 1.4rem', borderRadius: '9999px',
-                background: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
-                color: '#fff', fontWeight: 700, fontSize: '0.92rem',
-                border: 'none', cursor: 'pointer',
-                boxShadow: '0 4px 24px rgba(139,92,246,0.4)',
-                animation: 'fadeInUp 0.25s ease',
-                whiteSpace: 'nowrap', fontFamily: 'Inter, sans-serif',
-              }}
-            >📥 Borrow Item</button>
-          </>
-        )}
-        <button
-          id="corner-fab-btn"
-          onClick={() => setMenuOpen(o => !o)}
-          style={{
-            width: '54px', height: '54px', borderRadius: '50%',
-            background: menuOpen
-              ? 'rgba(22,27,39,0.95)'
-              : 'linear-gradient(135deg, #8b5cf6, #ec4899)',
-            color: '#fff',
-            border: menuOpen ? '1px solid rgba(139,92,246,0.4)' : 'none',
-            cursor: 'pointer', fontSize: '1.5rem',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 4px 24px rgba(139,92,246,0.45)',
-            transition: 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
-            transform: menuOpen ? 'rotate(45deg)' : 'rotate(0deg)',
-          }}
-        >+</button>
       </div>
 
       {selectedItem && (

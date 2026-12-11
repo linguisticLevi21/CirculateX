@@ -19,16 +19,16 @@ const PaymentModal = ({ request, isOpen, onClose, onSuccess }) => {
 
   const itemTitle = request.listingId?.title || request.itemTitle || 'Rental Item';
   const totalDays = request.totalDays || 1;
-  const rentalCost = request.totalCost || (totalDays * (request.listingId?.pricePerDay || 300));
-  const depositAmount = request.depositAmount || request.listingId?.deposit || 5000;
-  const platformFee = 49;
+  const rentalCost = request.totalCost ?? (totalDays * (request.listingId?.pricePerDay || 0));
+  const depositAmount = request.depositAmount ?? request.listingId?.deposit ?? 0;
+  const platformFee = request.platformFee ?? 49;
   const totalAmount = rentalCost + depositAmount + platformFee;
 
   const handleStartPayment = (e) => {
     e.preventDefault();
     setError('');
 
-    if (method === 'UPI' && !upiId.trim() && !upiId.includes('@')) {
+    if (method === 'UPI' && (!upiId.trim() || !upiId.includes('@'))) {
       setError('Please enter a valid UPI ID (e.g. yourname@okhdfcbank)');
       return;
     }
@@ -76,7 +76,6 @@ const PaymentModal = ({ request, isOpen, onClose, onSuccess }) => {
           method,
         });
         setStep('RECEIPT');
-        if (onSuccess) onSuccess(res.data);
       } else {
         setError(res?.message || 'Payment processing failed. Please try again.');
         setStep('PAYMENT');
@@ -472,14 +471,17 @@ const PaymentModal = ({ request, isOpen, onClose, onSuccess }) => {
                   🖨️ Print Receipt
                 </button>
                 <button
-                  onClick={onClose}
+                  onClick={() => {
+                    if (onSuccess) onSuccess(receipt);
+                    else onClose();
+                  }}
                   style={{
                     padding: '0.75rem 1.75rem', borderRadius: '10px',
                     background: 'linear-gradient(135deg, #8b5cf6, #06b6d4)',
                     border: 'none', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem',
                   }}
                 >
-                  Done · View Dashboard
+                  Done · View Escrow Ledger
                 </button>
               </div>
             </div>

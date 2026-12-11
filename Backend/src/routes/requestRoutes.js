@@ -25,5 +25,6 @@ router.get('/incoming',        requestController.getIncoming);
 router.post('/',   createValidation, requestController.create);
 router.patch('/:id/approve',   requestController.approve);
 router.patch('/:id/reject',    requestController.reject);
+router.patch('/:id/cancel',    requestController.cancel);
 
 module.exports = router;

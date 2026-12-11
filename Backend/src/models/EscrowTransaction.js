@@ -39,23 +39,49 @@ const escrowTransactionSchema = new mongoose.Schema(
       required: [true, 'Borrow request reference is required'],
       unique: true,
     },
+    paymentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Payment',
+      default: null,
+    },
     // Who put down the deposit
     borrowerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
     },
-    // Who receives deposit if item is damaged
+    // Who receives rental payout (and deposit if item is damaged)
     lenderId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
     },
-    // The deposit amount in INR (snapshot from the request)
+    // The refundable security deposit amount in INR (snapshot from the request)
     amount: {
       type: Number,
       required: [true, 'Escrow amount is required'],
       min: [0, 'Escrow amount cannot be negative'],
+    },
+    // Rental payout held until safe return
+    rentalAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    platformFee: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    deductedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    refundedAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     status: {
       type: String,
@@ -74,7 +100,7 @@ const escrowTransactionSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
-    // Optional dispute notes for admin review
+    // Optional dispute / settlement notes
     notes: {
       type: String,
       maxlength: [1000, 'Notes cannot exceed 1000 characters'],

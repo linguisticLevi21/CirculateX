@@ -31,9 +31,6 @@ const BorrowRequest = require('../models/BorrowRequest');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
 const { validationResult } = require('express-validator');
-// Imported lazily to avoid circular deps and startup crash if GEMINI_API_KEY is unset
-let embedListing = null;
-try { ({ embedListing } = require('./aiController')); } catch (_) {}
 
 /**
  * GET /api/listings
@@ -44,22 +41,22 @@ const getAll = asyncHandler(async (req, res) => {
     search,
     category,
     available,
+    minPrice,
+    maxPrice,
     sort = 'newest',
     page = 1,
-    limit = 20,
+    limit = 24,
   } = req.query;
 
-  // Build MongoDB query object incrementally
   const query = {};
 
-  // Text search: match in title or description (case-insensitive regex)
-  // WHY REGEX: We don't have a full-text search index yet. Regex on title/description
-  // works for MVP. At scale, switch to MongoDB Atlas Search or vector embeddings.
-  if (search) {
+  if (search && search.trim()) {
+    const term = search.trim();
     query.$or = [
-      { title: { $regex: search, $options: 'i' } },
-      { description: { $regex: search, $options: 'i' } },
-      { category: { $regex: search, $options: 'i' } },
+      { title: { $regex: term, $options: 'i' } },
+      { description: { $regex: term, $options: 'i' } },
+      { category: { $regex: term, $options: 'i' } },
+      { location: { $regex: term, $options: 'i' } },
     ];
   }
 
@@ -67,33 +64,38 @@ const getAll = asyncHandler(async (req, res) => {
     query.category = category;
   }
 
-  // available query param: 'true' → only available, 'false' → only on loan
   if (available !== undefined) {
     query.available = available === 'true';
   }
 
-  // Sort mapping
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    query.pricePerDay = {};
+    if (minPrice !== undefined && !Number.isNaN(Number(minPrice))) {
+      query.pricePerDay.$gte = Number(minPrice);
+    }
+    if (maxPrice !== undefined && !Number.isNaN(Number(maxPrice))) {
+      query.pricePerDay.$lte = Number(maxPrice);
+    }
+  }
+
   const sortMap = {
     newest: { createdAt: -1 },
     oldest: { createdAt: 1 },
     'price-asc': { pricePerDay: 1 },
     'price-desc': { pricePerDay: -1 },
-    rating: { rating: -1 },
+    rating: { rating: -1, totalLends: -1 },
   };
   const sortOption = sortMap[sort] || sortMap.newest;
 
-  // Pagination
-  const pageNum = Math.max(1, parseInt(page, 10));
-  const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10))); // max 50
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 24));
   const skip = (pageNum - 1) * limitNum;
 
-  // Run query + count in parallel (Promise.all avoids sequential DB round trips)
   const [listings, total] = await Promise.all([
     Listing.find(query)
       .sort(sortOption)
       .skip(skip)
       .limit(limitNum)
-      // Populate lender info: only select needed fields (avoid sending passwordHash etc.)
       .populate('lenderId', 'name location avatar'),
     Listing.countDocuments(query),
   ]);
@@ -147,23 +149,35 @@ const create = asyncHandler(async (req, res) => {
     return sendError(res, 400, errors.array()[0].msg, 'VALIDATION_ERROR');
   }
 
-  const { title, description, category, pricePerDay, deposit, location } = req.body;
+  const {
+    title,
+    description,
+    category,
+    condition = 'Good',
+    pricePerDay,
+    deposit,
+    minDays = 1,
+    maxDays = 30,
+    location,
+    images = [],
+  } = req.body;
+
+  const parsedMinDays = Math.max(1, Number(minDays) || 1);
+  const parsedMaxDays = Math.max(parsedMinDays, Number(maxDays) || 30);
 
   const listing = await Listing.create({
     title,
     description,
     category,
+    condition,
     pricePerDay: Number(pricePerDay),
     deposit: Number(deposit),
+    minDays: parsedMinDays,
+    maxDays: parsedMaxDays,
+    images: Array.isArray(images) ? images : [],
     location: location || req.user.location || null,
-    // lenderId is always the logged-in user — never trust the client for this
     lenderId: req.user._id,
   });
-
-  // Generate embedding asynchronously — non-blocking, non-fatal
-  // We fire-and-forget: the listing is already created and returned.
-  // The embedding will be ready in ~1s for future semantic searches.
-  if (embedListing) embedListing(listing).catch(() => {});
 
   return sendSuccess(res, 201, { listing }, 'Listing created successfully');
 });
@@ -171,11 +185,6 @@ const create = asyncHandler(async (req, res) => {
 /**
  * PATCH /api/listings/:id
  * Protected — update own listing (partial update).
- *
- * AUTHORIZATION: Must be the listing owner.
- * WHY .toString(): MongoDB ObjectId comparison requires string conversion.
- * listing.lenderId is an ObjectId. req.user._id is also an ObjectId.
- * Direct === comparison between two objects always returns false.
  */
 const update = asyncHandler(async (req, res) => {
   const listing = await Listing.findById(req.params.id);
@@ -184,13 +193,11 @@ const update = asyncHandler(async (req, res) => {
     return sendError(res, 404, 'Listing not found', 'LISTING_NOT_FOUND');
   }
 
-  // Authorization check — are you the owner?
   if (listing.lenderId.toString() !== req.user._id.toString()) {
     return sendError(res, 403, 'You can only edit your own listings', 'FORBIDDEN');
   }
 
-  // Only allow updating these fields — never let client change lenderId
-  const allowedFields = ['title', 'description', 'category', 'pricePerDay', 'deposit', 'location'];
+  const allowedFields = ['title', 'description', 'category', 'condition', 'pricePerDay', 'deposit', 'minDays', 'maxDays', 'location', 'images', 'available'];
   const updates = {};
   allowedFields.forEach((field) => {
     if (req.body[field] !== undefined) updates[field] = req.body[field];
@@ -199,12 +206,8 @@ const update = asyncHandler(async (req, res) => {
   const updatedListing = await Listing.findByIdAndUpdate(
     req.params.id,
     updates,
-    { new: true, runValidators: true } // new: true returns the updated doc
+    { new: true, runValidators: true }
   );
-
-  // Re-embed if text fields changed (title, description, category affect semantics)
-  const textFieldsChanged = ['title', 'description', 'category'].some((f) => updates[f]);
-  if (textFieldsChanged && embedListing) embedListing(updatedListing).catch(() => {});
 
   return sendSuccess(res, 200, { listing: updatedListing }, 'Listing updated');
 });

@@ -44,6 +44,7 @@
 const mongoose = require('mongoose');
 
 const CATEGORIES = ['Electronics', 'Gaming', 'Cameras', 'Tools', 'Music', 'Books', 'Outdoor', 'Other'];
+const CONDITIONS = ['Like New', 'Excellent', 'Good', 'Fair'];
 
 const listingSchema = new mongoose.Schema(
   {
@@ -69,6 +70,11 @@ const listingSchema = new mongoose.Schema(
         message: `Category must be one of: ${CATEGORIES.join(', ')}`,
       },
     },
+    condition: {
+      type: String,
+      enum: CONDITIONS,
+      default: 'Good',
+    },
     pricePerDay: {
       type: Number,
       required: [true, 'Daily price is required'],
@@ -79,6 +85,16 @@ const listingSchema = new mongoose.Schema(
       required: [true, 'Security deposit amount is required'],
       min: [0, 'Deposit cannot be negative'],
     },
+    minDays: {
+      type: Number,
+      default: 1,
+      min: [1, 'Minimum rental days must be at least 1'],
+    },
+    maxDays: {
+      type: Number,
+      default: 30,
+      min: [1, 'Maximum rental days must be at least 1'],
+    },
     // Reference to the User who owns this listing.
     // WHY ref: 'User' — enables .populate('lenderId') to join user data
     lenderId: {
@@ -86,13 +102,13 @@ const listingSchema = new mongoose.Schema(
       ref: 'User',
       required: [true, 'Lender is required'],
     },
-    // Array of image URLs (empty for MVP — frontend uses emoji)
+    // Array of image URLs (Cloudinary or local fallback)
     images: {
       type: [String],
       default: [],
     },
     // Is this listing currently available to borrow?
-    // Set to false on request approval, true on item return.
+    // Set to false on request approval/active loan, true on item return/cancel.
     available: {
       type: Boolean,
       default: true,
@@ -108,7 +124,6 @@ const listingSchema = new mongoose.Schema(
       type: {
         type: String,
         enum: ['Point'],
-        default: 'Point',
       },
       coordinates: {
         type: [Number], // [lng, lat]
@@ -131,29 +146,9 @@ const listingSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    /**
-     * embedding — 768-dimensional vector from Gemini text-embedding-004.
-     * Populated automatically when a listing is created or updated.
-     * Used by MongoDB Atlas Vector Search ($vectorSearch aggregation).
-     *
-     * WHY 768 dimensions:
-     * text-embedding-004 produces 768-dim vectors. This matches the Atlas
-     * Search index definition (numDimensions: 768, similarity: cosine).
-     *
-     * WHY NOT store as a subdocument:
-     * Atlas Vector Search requires the field to be a top-level flat array.
-     * Nested arrays are not supported by the $vectorSearch stage.
-     */
-    embedding: {
-      type: [Number],
-      default: undefined, // undefined = field absent until generated
-      select: false,      // never returned in API responses (large + not useful to clients)
-    },
   },
   {
     timestamps: true,
-    // toJSON transform: when Mongoose converts to JSON, run this function.
-    // This makes populate() results include virtual _id as string.
     toJSON: { virtuals: true },
     toObject: { virtuals: true },
   }
@@ -173,7 +168,7 @@ listingSchema.index({ category: 1, available: 1, createdAt: -1 });
 listingSchema.index({ title: 'text', description: 'text' });
 
 // 2dsphere index enables $geoNear ("show listings within 5km") queries
-listingSchema.index({ coordinates: '2dsphere' });
+listingSchema.index({ coordinates: '2dsphere' }, { sparse: true });
 
 // ── CONSTANTS ─────────────────────────────────────────────────────────────────
 

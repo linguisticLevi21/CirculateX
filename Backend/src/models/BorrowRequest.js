@@ -43,7 +43,7 @@
 
 const mongoose = require('mongoose');
 
-const REQUEST_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'RETURNED', 'DISPUTED'];
+const REQUEST_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'ACTIVE', 'RETURNED', 'CANCELLED', 'DISPUTED', 'OVERDUE'];
 
 const borrowRequestSchema = new mongoose.Schema(
   {
@@ -77,7 +77,13 @@ const borrowRequestSchema = new mongoose.Schema(
       required: true,
       min: [1, 'Must borrow for at least 1 day'],
     },
-    // SNAPSHOT: price agreed at time of request
+    // SNAPSHOT: daily rate agreed at time of request
+    pricePerDay: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    // SNAPSHOT: rental price agreed at time of request (totalDays * pricePerDay)
     totalCost: {
       type: Number,
       required: true,
@@ -89,11 +95,29 @@ const borrowRequestSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    platformFee: {
+      type: Number,
+      default: 49,
+      min: 0,
+    },
     message: {
       type: String,
       trim: true,
       maxlength: [500, 'Message cannot exceed 500 characters'],
       default: '',
+    },
+    cancelReason: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    paidAt: {
+      type: Date,
+      default: null,
+    },
+    returnedAt: {
+      type: Date,
+      default: null,
     },
     // THE STATE MACHINE FIELD
     status: {
@@ -103,22 +127,6 @@ const borrowRequestSchema = new mongoose.Schema(
         message: `Status must be one of: ${REQUEST_STATUSES.join(', ')}`,
       },
       default: 'PENDING',
-    },
-    /**
-     * conditionAssessment — AI-generated damage report from Gemini Vision.
-     * Populated when the lender calls POST /api/ai/assess-condition.
-     * Stored here for audit trail and dispute resolution.
-     *
-     * Fields mirror the Gemini assessCondition() return value.
-     */
-    conditionAssessment: {
-      damageDetected: { type: Boolean, default: null },
-      severity: { type: String, enum: ['none', 'minor', 'moderate', 'severe', null], default: null },
-      description: { type: String, default: null },
-      recommendation: { type: String, enum: ['release_deposit', 'partial_deduction', 'full_deduction', null], default: null },
-      confidence: { type: Number, min: 0, max: 1, default: null },
-      assessedAt: { type: Date, default: null },
-      assessedBy: { type: String, default: null },
     },
   },
   {

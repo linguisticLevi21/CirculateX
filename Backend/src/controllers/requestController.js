@@ -40,7 +40,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess, sendError } = require('../utils/response');
 const { validationResult } = require('express-validator');
 
-// Safe Socket.io getter helper
+const PLATFORM_FEE = 49;
+
 const getSocketIO = () => {
   try {
     const { getIO } = require('../utils/socket');
@@ -62,23 +63,19 @@ const create = asyncHandler(async (req, res) => {
 
   const { listingId, startDate, endDate, message } = req.body;
 
-  // 1. Find the listing
   const listing = await Listing.findById(listingId);
   if (!listing) {
     return sendError(res, 404, 'Listing not found', 'LISTING_NOT_FOUND');
   }
 
-  // 2. Cannot borrow your own listing
   if (listing.lenderId.toString() === req.user._id.toString()) {
     return sendError(res, 400, 'You cannot borrow your own listing', 'CANNOT_BORROW_OWN');
   }
 
-  // 3. Listing must be available
   if (!listing.available) {
-    return sendError(res, 409, 'This item is currently on loan', 'LISTING_UNAVAILABLE');
+    return sendError(res, 409, 'This item is currently reserved or on loan', 'LISTING_UNAVAILABLE');
   }
 
-  // 4. Date validation
   const start = new Date(startDate);
   const end = new Date(endDate);
   const today = new Date();
@@ -88,25 +85,40 @@ const create = asyncHandler(async (req, res) => {
     return sendError(res, 400, 'Start date must be today or in the future', 'INVALID_START_DATE');
   }
   if (end <= start) {
-    return sendError(res, 400, 'End date must be after start date', 'INVALID_END_DATE');
+    return sendError(res, 400, 'Return date must be after start date', 'INVALID_END_DATE');
   }
 
-  // 5. Check for overlapping approved/active requests on this listing
+  const totalDays = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+  if (listing.minDays && totalDays < listing.minDays) {
+    return sendError(res, 400, `Minimum borrow duration for this item is ${listing.minDays} day(s)`, 'MIN_DAYS_NOT_MET');
+  }
+  if (listing.maxDays && totalDays > listing.maxDays) {
+    return sendError(res, 400, `Maximum borrow duration for this item is ${listing.maxDays} day(s)`, 'MAX_DAYS_EXCEEDED');
+  }
+
   const conflictingRequest = await BorrowRequest.findOne({
     listingId,
     status: { $in: ['APPROVED', 'ACTIVE'] },
   });
 
   if (conflictingRequest) {
-    return sendError(res, 409, 'This item already has an approved borrow in progress', 'CONFLICTING_REQUEST');
+    return sendError(res, 409, 'This item already has an active or approved borrow in progress', 'CONFLICTING_REQUEST');
   }
 
-  // 6. Calculate totals — SNAPSHOT the price at request time
-  const totalDays = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
-  const totalCost = totalDays * listing.pricePerDay;
+  // Prevent duplicate pending request from same borrower for same listing
+  const duplicatePending = await BorrowRequest.findOne({
+    listingId,
+    borrowerId: req.user._id,
+    status: 'PENDING',
+  });
+  if (duplicatePending) {
+    return sendError(res, 409, 'You already have a pending request for this item', 'DUPLICATE_REQUEST');
+  }
+
+  const pricePerDay = listing.pricePerDay;
+  const totalCost = totalDays * pricePerDay;
   const depositAmount = listing.deposit;
 
-  // 7. Create the borrow request
   const borrowRequest = await BorrowRequest.create({
     listingId,
     borrowerId: req.user._id,
@@ -114,28 +126,30 @@ const create = asyncHandler(async (req, res) => {
     startDate: start,
     endDate: end,
     totalDays,
+    pricePerDay,
     totalCost,
     depositAmount,
+    platformFee: PLATFORM_FEE,
     message: message || '',
     status: 'PENDING',
   });
 
   const populatedRequest = await BorrowRequest.findById(borrowRequest._id)
-    .populate('listingId', 'title category pricePerDay deposit images')
+    .populate('listingId', 'title category pricePerDay deposit images location')
     .populate('borrowerId', 'name location avatar phone email')
     .populate('lenderId', 'name location avatar phone email');
 
-  // 8. Create chat record & emit real-time notification to lender
+  // Auto-create initial chat message (using receiverId per Message schema)
   try {
     const Message = require('../models/Message');
-    if (Message) {
-      await Message.create({
-        requestId: borrowRequest._id,
-        senderId: req.user._id,
-        recipientId: listing.lenderId,
-        text: message ? `[Borrow Request] ${message}` : `Hi! I would like to borrow your "${listing.title}" from ${start.toLocaleDateString()} to ${end.toLocaleDateString()}.`,
-      });
-    }
+    await Message.create({
+      requestId: borrowRequest._id,
+      senderId: req.user._id,
+      receiverId: listing.lenderId,
+      text: message
+        ? `[Borrow Request · ${totalDays}d] ${message}`
+        : `Hi! I'd like to borrow "${listing.title}" for ${totalDays} day(s) (${start.toLocaleDateString('en-IN')} – ${end.toLocaleDateString('en-IN')}).`,
+    });
   } catch (err) {
     console.warn('Could not auto-create conversation message:', err.message);
   }
@@ -143,19 +157,17 @@ const create = asyncHandler(async (req, res) => {
   const io = getSocketIO();
   if (io) {
     const lenderRoom = `user_${listing.lenderId}`;
-    const notifPayload = {
+    io.to(lenderRoom).emit('notification', {
       type: 'BORROW_REQUEST_RECEIVED',
-      title: 'New Borrow Request! 📥',
-      message: `${req.user.name || 'A user'} wants to borrow "${listing.title}" for ${totalDays} day${totalDays > 1 ? 's' : ''}`,
+      title: 'New Borrow Request',
+      message: `${req.user.name || 'A member'} wants to borrow "${listing.title}" for ${totalDays} day${totalDays > 1 ? 's' : ''}`,
       request: populatedRequest,
       createdAt: new Date(),
-    };
-    io.to(lenderRoom).emit('notification', notifPayload);
+    });
     io.to(lenderRoom).emit('borrow_request_created', populatedRequest);
-    console.log(`📢 Real-time notification emitted to room ${lenderRoom}`);
   }
 
-  return sendSuccess(res, 201, { request: populatedRequest }, 'Borrow request sent successfully');
+  return sendSuccess(res, 201, { request: populatedRequest }, 'Borrow request sent to lender');
 });
 
 /**
@@ -165,8 +177,8 @@ const create = asyncHandler(async (req, res) => {
 const getOutgoing = asyncHandler(async (req, res) => {
   const requests = await BorrowRequest.find({ borrowerId: req.user._id })
     .sort({ createdAt: -1 })
-    .populate('listingId', 'title category pricePerDay deposit images')
-    .populate('lenderId', 'name location avatar phone');
+    .populate('listingId', 'title category pricePerDay deposit images location')
+    .populate('lenderId', 'name location avatar phone email');
 
   return sendSuccess(res, 200, { requests });
 });
@@ -178,15 +190,16 @@ const getOutgoing = asyncHandler(async (req, res) => {
 const getIncoming = asyncHandler(async (req, res) => {
   const requests = await BorrowRequest.find({ lenderId: req.user._id })
     .sort({ createdAt: -1 })
-    .populate('listingId', 'title category pricePerDay deposit images')
-    .populate('borrowerId', 'name location avatar phone');
+    .populate('listingId', 'title category pricePerDay deposit images location')
+    .populate('borrowerId', 'name location avatar phone email');
 
   return sendSuccess(res, 200, { requests });
 });
 
 /**
  * PATCH /api/requests/:id/approve
- * Lender approves a PENDING request. Triggers escrow creation.
+ * Lender accepts a PENDING request.
+ * Reserves listing and unlocks Escrow Checkout for the borrower.
  */
 const approve = asyncHandler(async (req, res) => {
   const borrowRequest = await BorrowRequest.findById(req.params.id)
@@ -197,12 +210,10 @@ const approve = asyncHandler(async (req, res) => {
     return sendError(res, 404, 'Request not found', 'REQUEST_NOT_FOUND');
   }
 
-  // Authorization: only the lender can approve
   if (borrowRequest.lenderId.toString() !== req.user._id.toString()) {
     return sendError(res, 403, 'You can only approve requests for your own listings', 'FORBIDDEN');
   }
 
-  // State machine check: can only approve a PENDING request
   if (borrowRequest.status !== 'PENDING') {
     return sendError(
       res,
@@ -212,33 +223,20 @@ const approve = asyncHandler(async (req, res) => {
     );
   }
 
-  // Transition: PENDING → APPROVED
   borrowRequest.status = 'APPROVED';
   await borrowRequest.save();
 
-  // Create escrow record — deposit is now "held"
-  const escrow = await EscrowTransaction.create({
-    requestId: borrowRequest._id,
-    borrowerId: borrowRequest.borrowerId._id || borrowRequest.borrowerId,
-    lenderId: borrowRequest.lenderId,
-    amount: borrowRequest.depositAmount,
-    status: 'HELD',
-    heldAt: new Date(),
-  });
-
-  // Mark listing as unavailable
+  // Reserve listing so another borrower cannot book it while this borrower checks out
   await Listing.findByIdAndUpdate(borrowRequest.listingId._id || borrowRequest.listingId, { available: false });
 
-  // Real-time notification to borrower
   const io = getSocketIO();
   if (io) {
     const borrowerRoom = `user_${borrowRequest.borrowerId._id || borrowRequest.borrowerId}`;
     io.to(borrowerRoom).emit('notification', {
       type: 'BORROW_REQUEST_APPROVED',
-      title: 'Request Approved! 🎉',
-      message: `Your borrow request for "${borrowRequest.listingId?.title || 'item'}" was accepted. Security deposit is held in escrow.`,
+      title: 'Request Accepted!',
+      message: `Your request for "${borrowRequest.listingId?.title || 'item'}" was accepted. Pay & lock escrow deposit in your Dashboard to start the rental.`,
       request: borrowRequest,
-      escrow,
       createdAt: new Date(),
     });
     io.to(borrowerRoom).emit('request_updated', borrowRequest);
@@ -247,14 +245,14 @@ const approve = asyncHandler(async (req, res) => {
   return sendSuccess(
     res,
     200,
-    { request: borrowRequest, escrow },
-    'Request approved. Security deposit is now held in escrow.'
+    { request: borrowRequest },
+    'Request accepted! Borrower can now complete escrow checkout.'
   );
 });
 
 /**
  * PATCH /api/requests/:id/reject
- * Lender rejects a PENDING request.
+ * Lender declines a PENDING request.
  */
 const reject = asyncHandler(async (req, res) => {
   const borrowRequest = await BorrowRequest.findById(req.params.id)
@@ -280,7 +278,6 @@ const reject = asyncHandler(async (req, res) => {
   borrowRequest.status = 'REJECTED';
   await borrowRequest.save();
 
-  // Real-time notification to borrower
   const io = getSocketIO();
   if (io) {
     const borrowerRoom = `user_${borrowRequest.borrowerId}`;
@@ -294,7 +291,56 @@ const reject = asyncHandler(async (req, res) => {
     io.to(borrowerRoom).emit('request_updated', borrowRequest);
   }
 
-  return sendSuccess(res, 200, { request: borrowRequest }, 'Request rejected');
+  return sendSuccess(res, 200, { request: borrowRequest }, 'Request declined');
 });
 
-module.exports = { create, getOutgoing, getIncoming, approve, reject };
+/**
+ * PATCH /api/requests/:id/cancel
+ * Borrower cancels a PENDING or unpaid APPROVED request.
+ */
+const cancel = asyncHandler(async (req, res) => {
+  const borrowRequest = await BorrowRequest.findById(req.params.id)
+    .populate('listingId', 'title');
+
+  if (!borrowRequest) {
+    return sendError(res, 404, 'Request not found', 'REQUEST_NOT_FOUND');
+  }
+
+  if (borrowRequest.borrowerId.toString() !== req.user._id.toString()) {
+    return sendError(res, 403, 'Only the borrower can cancel this request', 'FORBIDDEN');
+  }
+
+  if (!['PENDING', 'APPROVED'].includes(borrowRequest.status)) {
+    return sendError(
+      res,
+      409,
+      `Cannot cancel a request with status '${borrowRequest.status}'`,
+      'INVALID_STATE_TRANSITION'
+    );
+  }
+
+  const wasApproved = borrowRequest.status === 'APPROVED';
+  borrowRequest.status = 'CANCELLED';
+  borrowRequest.cancelReason = req.body?.reason || 'Cancelled by borrower';
+  await borrowRequest.save();
+
+  if (wasApproved) {
+    await Listing.findByIdAndUpdate(borrowRequest.listingId._id || borrowRequest.listingId, { available: true });
+  }
+
+  const io = getSocketIO();
+  if (io) {
+    io.to(`user_${borrowRequest.lenderId}`).emit('notification', {
+      type: 'BORROW_REQUEST_CANCELLED',
+      title: 'Request Cancelled',
+      message: `Borrower cancelled the request for "${borrowRequest.listingId?.title || 'item'}".`,
+      requestId: borrowRequest._id,
+      createdAt: new Date(),
+    });
+    io.to(`user_${borrowRequest.lenderId}`).emit('request_updated', borrowRequest);
+  }
+
+  return sendSuccess(res, 200, { request: borrowRequest }, 'Request cancelled');
+});
+
+module.exports = { create, getOutgoing, getIncoming, approve, reject, cancel };
