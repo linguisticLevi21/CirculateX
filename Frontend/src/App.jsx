@@ -24,7 +24,7 @@ const AppInner = () => {
       <Navbar onNavigate={navigate} currentPage={page} />
 
       {page === 'home'      && <HomePage      onNavigate={navigate} />}
-      {page === 'main'      && <MainPage      onNavigate={navigate} />}
+      {page === 'main'      && <MainPage      onNavigate={navigate} initialSearch={pageParams.search} />}
       {page === 'borrow'    && <BorrowPage    onNavigate={navigate} prefillItem={pageParams.prefillItem} />}
       {page === 'lend'      && <LendPage      onNavigate={navigate} />}
       {page === 'dashboard' && <DashboardPage onNavigate={navigate} />}

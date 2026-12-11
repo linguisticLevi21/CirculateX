@@ -38,10 +38,7 @@ const ChatModal = ({ request, isOpen, onClose }) => {
       socket.emit('join_request_room', requestId);
       const handleNewMsg = (msg) => {
         if (String(msg.requestId) !== String(requestId)) return;
-        setMessages((prev) => {
-          if (prev.some((m) => m._id === msg._id)) return prev;
-          return [...prev, msg];
-        });
+        setMessages((prev) => (prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]));
       };
       socket.on('new_message', handleNewMsg);
       return () => {
@@ -67,10 +64,7 @@ const ChatModal = ({ request, isOpen, onClose }) => {
     try {
       const res = await messagesApi.send(requestId, text.trim());
       if (res.data) {
-        setMessages((prev) => {
-          if (prev.some((m) => m._id === res.data._id)) return prev;
-          return [...prev, res.data];
-        });
+        setMessages((prev) => (prev.some((m) => m._id === res.data._id) ? prev : [...prev, res.data]));
       }
       setText('');
     } catch (err) {
@@ -85,17 +79,16 @@ const ChatModal = ({ request, isOpen, onClose }) => {
       onClick={onClose}
       style={{
         position: 'fixed', inset: 0, zIndex: 1050,
-        background: 'rgba(0, 0, 0, 0.75)',
+        background: 'rgba(15, 23, 42, 0.48)',
         backdropFilter: 'blur(8px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '1rem',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem',
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          background: '#131722',
-          border: '1px solid rgba(139, 92, 246, 0.28)',
+          background: '#ffffff',
+          border: '1px solid rgba(15, 23, 42, 0.08)',
           borderRadius: '22px',
           width: '100%',
           maxWidth: '480px',
@@ -104,38 +97,32 @@ const ChatModal = ({ request, isOpen, onClose }) => {
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          boxShadow: '0 25px 70px rgba(0, 0, 0, 0.7)',
-          animation: 'modalIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
+          boxShadow: '0 25px 70px rgba(15, 23, 42, 0.22)',
+          animation: 'modalIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
       >
-        {/* Header */}
         <div style={{
           padding: '1rem 1.25rem',
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
+          borderBottom: '1px solid rgba(15,23,42,0.08)',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          background: 'rgba(139,92,246,0.08)',
+          background: '#f8fafc',
         }}>
           <div>
-            <div style={{ color: '#f1f5f9', fontWeight: 700, fontSize: '1rem', fontFamily: "'Space Grotesk', sans-serif" }}>
-              💬 {otherParty}
-            </div>
-            <div style={{ color: '#94a3b8', fontSize: '0.76rem' }}>{itemTitle}</div>
+            <div style={{ color: '#0f172a', fontWeight: 700, fontSize: '1rem' }}>💬 {otherParty}</div>
+            <div style={{ color: '#64748b', fontSize: '0.76rem' }}>{itemTitle}</div>
           </div>
           <button
             onClick={onClose}
             style={{
-              background: 'rgba(255,255,255,0.06)', border: 'none', color: '#cbd5e1',
-              width: '32px', height: '32px', borderRadius: '50%', cursor: 'pointer', fontSize: '1rem',
+              background: '#ffffff', border: '1px solid rgba(15,23,42,0.1)', color: '#475569',
+              width: '32px', height: '32px', borderRadius: '50%', cursor: 'pointer', fontSize: '0.95rem',
             }}
           >✕</button>
         </div>
 
-        {/* Messages */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem', background: '#f6f8fc' }}>
           {loading ? (
-            <div style={{ color: '#64748b', textAlign: 'center', marginTop: '2rem', fontSize: '0.88rem' }}>
-              Loading conversation...
-            </div>
+            <div style={{ color: '#64748b', textAlign: 'center', marginTop: '2rem', fontSize: '0.88rem' }}>Loading conversation...</div>
           ) : messages.length === 0 ? (
             <div style={{ color: '#64748b', textAlign: 'center', marginTop: '2rem', fontSize: '0.88rem' }}>
               No messages yet. Coordinate pickup and return details here!
@@ -150,10 +137,11 @@ const ChatModal = ({ request, isOpen, onClose }) => {
                   maxWidth: '80%',
                   padding: '0.65rem 0.9rem',
                   borderRadius: isMe ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
-                  background: isMe ? 'linear-gradient(135deg, #8b5cf6, #6366f1)' : 'rgba(255,255,255,0.06)',
-                  color: '#f1f5f9',
-                  fontSize: '0.86rem',
-                  lineHeight: 1.45,
+                  background: isMe ? '#0f172a' : '#ffffff',
+                  color: isMe ? '#ffffff' : '#0f172a',
+                  border: isMe ? 'none' : '1px solid rgba(15,23,42,0.08)',
+                  fontSize: '0.86rem', lineHeight: 1.45,
+                  boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
                 }}>
                   <div>{m.text}</div>
                   <div style={{ fontSize: '0.66rem', opacity: 0.65, marginTop: '0.25rem', textAlign: 'right' }}>
@@ -166,33 +154,24 @@ const ChatModal = ({ request, isOpen, onClose }) => {
           <div ref={endRef} />
         </div>
 
-        {/* Composer */}
         <form onSubmit={handleSend} style={{
           padding: '0.85rem 1rem',
-          borderTop: '1px solid rgba(255,255,255,0.08)',
-          display: 'flex', gap: '0.5rem',
+          borderTop: '1px solid rgba(15,23,42,0.08)',
+          display: 'flex', gap: '0.5rem', background: '#ffffff',
         }}>
           <input
-            type="text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            type="text" value={text} onChange={(e) => setText(e.target.value)}
             placeholder="Write a message..."
             style={{
               flex: 1, padding: '0.7rem 0.95rem', borderRadius: '10px',
-              background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-              color: '#f1f5f9', fontSize: '0.88rem', outline: 'none',
+              background: '#f8fafc', border: '1px solid rgba(15,23,42,0.1)',
+              color: '#0f172a', fontSize: '0.88rem', outline: 'none',
             }}
           />
           <button
-            type="submit"
-            disabled={sending || !text.trim()}
-            style={{
-              padding: '0.7rem 1.15rem', borderRadius: '10px',
-              background: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
-              border: 'none', color: '#fff', fontWeight: 700, fontSize: '0.85rem',
-              cursor: sending || !text.trim() ? 'not-allowed' : 'pointer',
-              opacity: sending || !text.trim() ? 0.6 : 1,
-            }}
+            type="submit" disabled={sending || !text.trim()}
+            className="btn-primary-blue"
+            style={{ padding: '0.7rem 1.15rem', borderRadius: '10px', opacity: sending || !text.trim() ? 0.55 : 1 }}
           >Send</button>
         </form>
       </div>

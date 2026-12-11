@@ -36,13 +36,11 @@ const LoginPage = ({ onNavigate }) => {
     setLoading(true);
     setErrorMessage('');
     setSuccessMessage('');
-
     try {
       const res = await authApi.login({
         identifier: loginIdentifier.trim(),
         password: loginPassword,
       });
-
       if (res.data?.accessToken) {
         setSession(res.data.accessToken, res.data.user);
         await refreshAll();
@@ -50,9 +48,7 @@ const LoginPage = ({ onNavigate }) => {
         onNavigate('main');
       }
     } catch (err) {
-      const msg = err.message === 'Failed to fetch'
-        ? 'Cannot reach backend server on port 5000.'
-        : err.message;
+      const msg = err.message === 'Failed to fetch' ? 'Cannot reach backend server on port 5000.' : err.message;
       setErrorMessage(msg);
       addToast(msg, 'error');
     } finally {
@@ -65,16 +61,11 @@ const LoginPage = ({ onNavigate }) => {
     setLoading(true);
     setErrorMessage('');
     setSuccessMessage('');
-
-    if (signupMethod === 'mobile') {
-      const digitsOnly = (regPhone || '').replace(/\D/g, '');
-      if (digitsOnly.length < 10) {
-        setErrorMessage('Please provide a valid 10-digit mobile number.');
-        setLoading(false);
-        return;
-      }
+    if (signupMethod === 'mobile' && (regPhone || '').replace(/\D/g, '').length < 10) {
+      setErrorMessage('Please provide a valid 10-digit mobile number.');
+      setLoading(false);
+      return;
     }
-
     try {
       const res = await authApi.register({
         name: regName.trim(),
@@ -85,7 +76,6 @@ const LoginPage = ({ onNavigate }) => {
         phone: signupMethod === 'mobile' ? regPhone.replace(/\D/g, '').slice(-10) : undefined,
         email: signupMethod === 'email' ? regEmail.trim() : undefined,
       });
-
       if (res.data?.requireOtp) {
         setRegStep(2);
         const dest = res.data.destination || (signupMethod === 'mobile' ? `+91 ${regPhone}` : regEmail);
@@ -100,9 +90,7 @@ const LoginPage = ({ onNavigate }) => {
         onNavigate('main');
       }
     } catch (err) {
-      const msg = err.message === 'Failed to fetch'
-        ? 'Cannot reach backend server on port 5000.'
-        : err.message;
+      const msg = err.message === 'Failed to fetch' ? 'Cannot reach backend server on port 5000.' : err.message;
       setErrorMessage(msg);
       addToast(msg, 'error');
     } finally {
@@ -115,7 +103,6 @@ const LoginPage = ({ onNavigate }) => {
     setLoading(true);
     setErrorMessage('');
     setSuccessMessage('');
-
     const targetIdentifier = signupMethod === 'mobile' ? regPhone : regEmail;
     try {
       const res = await authApi.verifyOtp({
@@ -124,7 +111,6 @@ const LoginPage = ({ onNavigate }) => {
         phone: signupMethod === 'mobile' ? regPhone.trim() : undefined,
         otp: otp.trim(),
       });
-
       setSession(res.data.accessToken, res.data.user);
       await refreshAll();
       addToast('Account verified! Welcome to CirculateX.', 'success');
@@ -141,70 +127,52 @@ const LoginPage = ({ onNavigate }) => {
     <div style={{
       minHeight: '100vh',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: '5rem 1.5rem',
-      background: 'var(--bg-primary)', position: 'relative', overflow: 'hidden',
+      padding: '5.5rem 1.5rem 3rem',
+      background: 'linear-gradient(180deg, #0b2447 0%, #245b9e 42%, #b5d4f1 78%, #f6f8fc 100%)',
+      position: 'relative',
     }}>
       <div style={{
-        position: 'absolute', top: '-10%', left: '30%',
-        width: '500px', height: '500px', borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(139,92,246,0.18) 0%, transparent 70%)',
-        filter: 'blur(80px)', pointerEvents: 'none',
-      }} />
-      <div style={{
-        position: 'absolute', bottom: '-5%', right: '10%',
-        width: '400px', height: '400px', borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(236,72,153,0.12) 0%, transparent 70%)',
-        filter: 'blur(80px)', pointerEvents: 'none',
-      }} />
-
-      <div style={{
-        background: 'rgba(22, 27, 39, 0.85)',
-        backdropFilter: 'blur(32px)',
-        border: '1px solid rgba(255, 255, 255, 0.09)',
-        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7), 0 0 30px rgba(139, 92, 246, 0.15)',
-        borderRadius: '24px',
-        padding: '2.5rem',
-        width: '100%', maxWidth: '480px', textAlign: 'center',
+        background: 'rgba(255, 255, 255, 0.94)',
+        backdropFilter: 'blur(24px)',
+        border: '1px solid rgba(255, 255, 255, 0.9)',
+        boxShadow: '0 30px 70px rgba(15, 23, 42, 0.2)',
+        borderRadius: '26px',
+        padding: '2.4rem',
+        width: '100%', maxWidth: '460px', textAlign: 'center',
       }}>
-        <div style={{ marginBottom: '1.75rem' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', marginBottom: '1rem' }}>
+        <div style={{ marginBottom: '1.5rem' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
             <div style={{
-              width: '34px', height: '34px', borderRadius: '10px',
-              background: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
+              width: '32px', height: '32px', borderRadius: '9px',
+              background: 'linear-gradient(135deg, #0f172a, #2563eb)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '1rem', fontWeight: 800, color: '#fff',
-              boxShadow: '0 0 18px rgba(139,92,246,0.5)',
+              fontSize: '0.9rem', fontWeight: 800, color: '#fff',
             }}>✦</div>
-            <span style={{
-              fontFamily: "'Space Grotesk', sans-serif",
-              fontSize: '1.4rem', fontWeight: 700, color: '#e8edf5', letterSpacing: '-0.03em',
-            }}>Circulate<span style={{ color: '#a78bfa' }}>X</span></span>
+            <span style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.35rem', fontWeight: 800, color: '#0f172a' }}>
+              Circulate<span style={{ color: '#2563eb' }}>X</span>
+            </span>
           </div>
-          <h2 style={{
-            fontSize: '1.6rem', fontWeight: 800, color: '#e8edf5',
-            fontFamily: "'Space Grotesk', sans-serif", marginBottom: '0.4rem', letterSpacing: '-0.03em',
-          }}>
+          <h2 style={{ fontSize: '1.55rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.35rem' }}>
             {tab === 'login' ? 'Welcome back' : 'Create your account'}
           </h2>
-          <p style={{ color: 'rgba(200,210,230,0.5)', fontSize: '0.9rem' }}>
+          <p style={{ color: '#64748b', fontSize: '0.9rem' }}>
             {tab === 'login' ? 'Sign in to lend or borrow items' : 'Join the peer-to-peer lending community'}
           </p>
         </div>
 
-        {/* Tab Switcher */}
         <div style={{
-          display: 'flex', background: 'rgba(255, 255, 255, 0.04)',
+          display: 'flex', background: '#f1f5f9',
           borderRadius: '14px', padding: '4px', marginBottom: '1.5rem',
-          border: '1px solid rgba(255, 255, 255, 0.07)',
         }}>
           <button
             type="button"
             onClick={() => handleTabSwitch('login')}
             style={{
               flex: 1, padding: '0.6rem 0', borderRadius: '10px', border: 'none',
-              background: tab === 'login' ? 'linear-gradient(135deg, #8b5cf6, #ec4899)' : 'transparent',
-              color: tab === 'login' ? '#fff' : 'rgba(200,210,230,0.5)',
+              background: tab === 'login' ? '#ffffff' : 'transparent',
+              color: tab === 'login' ? '#0f172a' : '#64748b',
               fontWeight: 700, fontSize: '0.88rem', cursor: 'pointer',
+              boxShadow: tab === 'login' ? '0 2px 8px rgba(15,23,42,0.08)' : 'none',
             }}
           >Sign In</button>
           <button
@@ -212,56 +180,54 @@ const LoginPage = ({ onNavigate }) => {
             onClick={() => handleTabSwitch('register')}
             style={{
               flex: 1, padding: '0.6rem 0', borderRadius: '10px', border: 'none',
-              background: tab === 'register' ? 'linear-gradient(135deg, #8b5cf6, #ec4899)' : 'transparent',
-              color: tab === 'register' ? '#fff' : 'rgba(200,210,230,0.5)',
+              background: tab === 'register' ? '#ffffff' : 'transparent',
+              color: tab === 'register' ? '#0f172a' : '#64748b',
               fontWeight: 700, fontSize: '0.88rem', cursor: 'pointer',
+              boxShadow: tab === 'register' ? '0 2px 8px rgba(15,23,42,0.08)' : 'none',
             }}
           >Create Account</button>
         </div>
 
         {errorMessage && (
           <div style={{
-            background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: '#fca5a5', padding: '0.75rem 1rem', borderRadius: '10px',
-            fontSize: '0.85rem', marginBottom: '1.25rem', textAlign: 'left',
+            background: '#fff1f2', border: '1px solid #fecdd3',
+            color: '#be123c', padding: '0.75rem 1rem', borderRadius: '10px',
+            fontSize: '0.85rem', marginBottom: '1.15rem', textAlign: 'left',
           }}>⚠️ {errorMessage}</div>
         )}
 
         {successMessage && (
           <div style={{
-            background: 'rgba(34, 197, 94, 0.15)', border: '1px solid rgba(34, 197, 94, 0.3)',
-            color: '#86efac', padding: '0.75rem 1rem', borderRadius: '10px',
-            fontSize: '0.85rem', marginBottom: '1.25rem', textAlign: 'left',
+            background: '#ecfdf5', border: '1px solid #a7f3d0',
+            color: '#047857', padding: '0.75rem 1rem', borderRadius: '10px',
+            fontSize: '0.85rem', marginBottom: '1.15rem', textAlign: 'left',
           }}>✅ {successMessage}</div>
         )}
 
         {tab === 'login' && (
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', textAlign: 'left' }}>
+          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', textAlign: 'left' }}>
             <div>
               <label style={labelStyle}>Email Address or Mobile Number</label>
               <input
                 type="text"
-                placeholder="e.g. john@example.com or 9876543210"
+                placeholder="e.g. arjun.lender@circulatex.in or 9876543210"
                 value={loginIdentifier}
                 onChange={(e) => setLoginIdentifier(e.target.value)}
-                required
-                style={inputStyle}
+                required style={inputStyle}
               />
             </div>
 
             <div>
               <label style={labelStyle}>Password</label>
               <input
-                type="password"
-                placeholder="••••••••"
+                type="password" placeholder="••••••••"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                required
-                style={inputStyle}
+                required style={inputStyle}
               />
             </div>
 
-            <button type="submit" style={btnStyle} disabled={loading}>
+            <button type="submit" className="btn-primary-dark" style={{ width: '100%', padding: '0.9rem', marginTop: '0.4rem' }} disabled={loading}>
               {loading ? 'Signing In...' : 'Sign In'}
             </button>
           </form>
@@ -269,30 +235,28 @@ const LoginPage = ({ onNavigate }) => {
 
         {tab === 'register' && (
           regStep === 1 ? (
-            <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', textAlign: 'left' }}>
+            <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem', textAlign: 'left' }}>
               <div>
-                <label style={{ ...labelStyle, marginBottom: '0.4rem' }}>Sign Up Using:</label>
+                <label style={labelStyle}>Sign Up Using:</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
                   <button
                     type="button"
                     onClick={() => setSignupMethod('mobile')}
                     style={{
-                      padding: '0.65rem 0.5rem', borderRadius: '10px',
-                      border: signupMethod === 'mobile' ? '1.5px solid #06b6d4' : '1px solid rgba(255, 255, 255, 0.1)',
-                      background: signupMethod === 'mobile' ? 'rgba(6, 182, 212, 0.22)' : 'rgba(255, 255, 255, 0.03)',
-                      color: signupMethod === 'mobile' ? '#22d3ee' : '#94a3b8',
-                      fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer',
+                      padding: '0.62rem', borderRadius: '10px', cursor: 'pointer', fontWeight: 600, fontSize: '0.84rem',
+                      border: signupMethod === 'mobile' ? '1.5px solid #2563eb' : '1px solid rgba(15,23,42,0.1)',
+                      background: signupMethod === 'mobile' ? '#eff6ff' : '#f8fafc',
+                      color: signupMethod === 'mobile' ? '#1d4ed8' : '#64748b',
                     }}
                   >📱 Mobile Number</button>
                   <button
                     type="button"
                     onClick={() => setSignupMethod('email')}
                     style={{
-                      padding: '0.65rem 0.5rem', borderRadius: '10px',
-                      border: signupMethod === 'email' ? '1.5px solid #8b5cf6' : '1px solid rgba(255, 255, 255, 0.1)',
-                      background: signupMethod === 'email' ? 'rgba(139, 92, 246, 0.22)' : 'rgba(255, 255, 255, 0.03)',
-                      color: signupMethod === 'email' ? '#c084fc' : '#94a3b8',
-                      fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer',
+                      padding: '0.62rem', borderRadius: '10px', cursor: 'pointer', fontWeight: 600, fontSize: '0.84rem',
+                      border: signupMethod === 'email' ? '1.5px solid #2563eb' : '1px solid rgba(15,23,42,0.1)',
+                      background: signupMethod === 'email' ? '#eff6ff' : '#f8fafc',
+                      color: signupMethod === 'email' ? '#1d4ed8' : '#64748b',
                     }}
                   >📧 Email Address</button>
                 </div>
@@ -301,12 +265,9 @@ const LoginPage = ({ onNavigate }) => {
               <div>
                 <label style={labelStyle}>Full Name *</label>
                 <input
-                  type="text"
-                  placeholder="John Doe"
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  required minLength={2} maxLength={50}
-                  style={inputStyle}
+                  type="text" placeholder="John Doe"
+                  value={regName} onChange={(e) => setRegName(e.target.value)}
+                  required minLength={2} maxLength={50} style={inputStyle}
                 />
               </div>
 
@@ -315,17 +276,15 @@ const LoginPage = ({ onNavigate }) => {
                   <label style={labelStyle}>Mobile Phone Number *</label>
                   <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                     <div style={{
-                      padding: '0.8rem 0.9rem', background: 'rgba(255, 255, 255, 0.04)',
-                      border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '10px',
-                      color: '#22d3ee', fontSize: '0.95rem', fontWeight: 600,
+                      padding: '0.78rem 0.9rem', background: '#f1f5f9',
+                      border: '1px solid rgba(15,23,42,0.1)', borderRadius: '12px',
+                      color: '#0f172a', fontSize: '0.9rem', fontWeight: 700,
                     }}>+91</div>
                     <input
-                      type="tel"
-                      placeholder="9876543210"
+                      type="tel" placeholder="9876543210"
                       value={regPhone}
                       onChange={(e) => setRegPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      required maxLength={10}
-                      style={{ ...inputStyle, flex: 1 }}
+                      required maxLength={10} style={{ ...inputStyle, flex: 1 }}
                     />
                   </div>
                 </div>
@@ -333,74 +292,60 @@ const LoginPage = ({ onNavigate }) => {
                 <div>
                   <label style={labelStyle}>Email Address *</label>
                   <input
-                    type="email"
-                    placeholder="john@example.com"
-                    value={regEmail}
-                    onChange={(e) => setRegEmail(e.target.value)}
-                    required
-                    style={inputStyle}
+                    type="email" placeholder="john@example.com"
+                    value={regEmail} onChange={(e) => setRegEmail(e.target.value)}
+                    required style={inputStyle}
                   />
                 </div>
               )}
 
               <div>
                 <label style={labelStyle}>
-                  Password * <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>(8+ chars, 1 uppercase, 1 number)</span>
+                  Password * <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 500 }}>(8+ chars, 1 uppercase, 1 number)</span>
                 </label>
                 <input
-                  type="password"
-                  placeholder="••••••••"
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  required minLength={8}
-                  style={inputStyle}
+                  type="password" placeholder="••••••••"
+                  value={regPassword} onChange={(e) => setRegPassword(e.target.value)}
+                  required minLength={8} style={inputStyle}
                 />
               </div>
 
               <div>
                 <label style={labelStyle}>Location (optional)</label>
                 <input
-                  type="text"
-                  placeholder="e.g. Koramangala, BLR"
-                  value={regLocation}
-                  onChange={(e) => setRegLocation(e.target.value)}
+                  type="text" placeholder="e.g. Koramangala, BLR"
+                  value={regLocation} onChange={(e) => setRegLocation(e.target.value)}
                   style={inputStyle}
                 />
               </div>
 
-              <button type="submit" style={btnStyle} disabled={loading}>
-                {loading ? 'Sending OTP...' : `Continue with ${signupMethod === 'mobile' ? 'Mobile SMS OTP' : 'Email OTP'}`}
+              <button type="submit" className="btn-primary-dark" style={{ width: '100%', padding: '0.9rem', marginTop: '0.35rem' }} disabled={loading}>
+                {loading ? 'Sending OTP...' : `Continue with ${signupMethod === 'mobile' ? 'SMS OTP' : 'Email OTP'}`}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', textAlign: 'left' }}>
-              <div style={{ textAlign: 'center', marginBottom: '0.5rem' }}>
-                <span style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Sent 6-digit verification code to </span>
-                <span style={{ fontSize: '0.85rem', color: '#22d3ee', fontWeight: 600 }}>
+            <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem', textAlign: 'left' }}>
+              <div style={{ textAlign: 'center' }}>
+                <span style={{ fontSize: '0.85rem', color: '#64748b' }}>Sent 6-digit code to </span>
+                <span style={{ fontSize: '0.85rem', color: '#2563eb', fontWeight: 700 }}>
                   {otpDestination || (signupMethod === 'mobile' ? `+91 ${regPhone}` : regEmail)}
                 </span>
               </div>
-
               <div>
-                <label style={{ ...labelStyle, textAlign: 'center' }}>Enter Verification OTP</label>
+                <label style={{ ...labelStyle, textAlign: 'center' }}>Verification OTP</label>
                 <input
-                  type="text"
-                  placeholder="••••••"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
+                  type="text" placeholder="••••••"
+                  value={otp} onChange={(e) => setOtp(e.target.value)}
                   required maxLength={6}
-                  style={{ ...inputStyle, textAlign: 'center', letterSpacing: '8px', fontSize: '1.4rem', fontWeight: 700 }}
+                  style={{ ...inputStyle, textAlign: 'center', letterSpacing: '8px', fontSize: '1.35rem', fontWeight: 800 }}
                 />
               </div>
-
-              <button type="submit" style={btnStyle} disabled={loading}>
+              <button type="submit" className="btn-primary-dark" style={{ width: '100%', padding: '0.9rem' }} disabled={loading}>
                 {loading ? 'Verifying...' : 'Verify & Complete Registration'}
               </button>
-
               <button
-                type="button"
-                onClick={() => setRegStep(1)}
-                style={{ background: 'transparent', border: 'none', color: '#94a3b8', fontSize: '0.85rem', cursor: 'pointer', textAlign: 'center' }}
+                type="button" onClick={() => setRegStep(1)}
+                style={{ background: 'transparent', border: 'none', color: '#64748b', fontSize: '0.84rem', cursor: 'pointer', textAlign: 'center' }}
               >← Back to Details</button>
             </form>
           )
@@ -411,24 +356,15 @@ const LoginPage = ({ onNavigate }) => {
 };
 
 const labelStyle = {
-  display: 'block', fontSize: '0.8rem', fontWeight: 600,
-  color: 'rgba(200,210,230,0.7)', marginBottom: '0.35rem', fontFamily: 'Inter, sans-serif',
+  display: 'block', fontSize: '0.78rem', fontWeight: 600,
+  color: '#475569', marginBottom: '0.35rem',
 };
 
 const inputStyle = {
-  width: '100%', padding: '0.8rem 1rem',
-  background: 'rgba(255, 255, 255, 0.05)',
-  border: '1px solid rgba(255, 255, 255, 0.1)',
-  borderRadius: '12px', color: '#e8edf5', fontSize: '0.92rem',
-  fontFamily: 'Inter, sans-serif', outline: 'none', boxSizing: 'border-box',
-};
-
-const btnStyle = {
-  width: '100%', padding: '0.9rem',
-  background: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
-  border: 'none', borderRadius: '12px', color: '#fff', fontSize: '0.95rem',
-  fontWeight: 700, cursor: 'pointer', marginTop: '0.5rem',
-  boxShadow: '0 4px 20px rgba(139, 92, 246, 0.4)', fontFamily: 'Inter, sans-serif',
+  width: '100%', padding: '0.78rem 1rem',
+  background: '#f8fafc', border: '1px solid rgba(15, 23, 42, 0.1)',
+  borderRadius: '12px', color: '#0f172a', fontSize: '0.9rem',
+  outline: 'none', boxSizing: 'border-box',
 };
 
 export default LoginPage;

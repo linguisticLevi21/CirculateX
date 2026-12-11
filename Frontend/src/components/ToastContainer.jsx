@@ -2,9 +2,9 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 
 const TOAST_STYLES = {
-  success: { bg: 'linear-gradient(135deg, #10b981, #059669)', icon: '✅' },
-  error:   { bg: 'linear-gradient(135deg, #f43f5e, #e11d48)', icon: '❌' },
-  info:    { bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)', icon: 'ℹ️' },
+  success: { bg: '#0f172a', accent: '#10b981', icon: '✓' },
+  error:   { bg: '#0f172a', accent: '#f43f5e', icon: '!' },
+  info:    { bg: '#0f172a', accent: '#38bdf8', icon: 'i' },
 };
 
 const ToastContainer = () => {
@@ -13,17 +13,17 @@ const ToastContainer = () => {
   return (
     <div style={{
       position: 'fixed',
-      bottom: '2rem',
+      bottom: '1.75rem',
       left: '50%',
       transform: 'translateX(-50%)',
       display: 'flex',
       flexDirection: 'column',
-      gap: '0.6rem',
+      gap: '0.55rem',
       zIndex: 9999,
       pointerEvents: 'none',
       alignItems: 'center',
     }}>
-      {toasts.map(toast => {
+      {toasts.map((toast) => {
         const s = TOAST_STYLES[toast.type] || TOAST_STYLES.success;
         return (
           <div
@@ -31,24 +31,29 @@ const ToastContainer = () => {
             onClick={() => removeToast(toast.id)}
             style={{
               background: s.bg,
-              color: '#fff',
-              padding: '0.85rem 1.5rem',
-              borderRadius: '12px',
+              color: '#f8fafc',
+              padding: '0.78rem 1.25rem',
+              borderRadius: '14px',
               fontWeight: 600,
-              fontSize: '0.9rem',
+              fontSize: '0.86rem',
               fontFamily: 'Inter, sans-serif',
-              boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
-              animation: 'fadeInUp 0.3s ease',
+              boxShadow: '0 14px 36px rgba(15, 23, 42, 0.25)',
+              animation: 'fadeInUp 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
               pointerEvents: 'all',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: '0.6rem',
-              maxWidth: '380px',
-              backdropFilter: 'blur(12px)',
+              gap: '0.65rem',
+              maxWidth: '400px',
+              border: '1px solid rgba(255,255,255,0.1)',
             }}
           >
-            <span>{s.icon}</span>
+            <span style={{
+              width: '20px', height: '20px', borderRadius: '50%',
+              background: s.accent, color: '#fff',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '0.72rem', fontWeight: 800, flexShrink: 0,
+            }}>{s.icon}</span>
             <span>{toast.message}</span>
           </div>
         );

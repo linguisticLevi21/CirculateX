@@ -8,124 +8,95 @@ const ReceiptModal = ({ payment, isOpen, onClose }) => {
   const itemTitle = payment.listingId?.title || payment.itemTitle || 'Rental Item';
   const rentalCost = payment.rentalCost || 0;
   const depositAmount = payment.depositAmount || 0;
-  const platformFee = payment.platformFee || 49;
+  const platformFee = payment.platformFee ?? 49;
   const totalAmount = payment.totalAmount || (rentalCost + depositAmount + platformFee);
   const method = payment.method || 'UPI';
   const escrowStatus = payment.escrowStatus || 'HELD';
+  const isReleased = escrowStatus === 'RELEASED' || escrowStatus === 'REFUNDED';
 
   return (
     <div
       onClick={onClose}
       style={{
         position: 'fixed', inset: 0, zIndex: 1100,
-        background: 'rgba(0, 0, 0, 0.8)',
+        background: 'rgba(15, 23, 42, 0.5)',
         backdropFilter: 'blur(8px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: '1rem',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem',
       }}
     >
       <div
-        onClick={e => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
         style={{
-          background: '#13131f',
-          border: '1px solid rgba(139, 92, 246, 0.3)',
+          background: '#ffffff',
+          border: '1px solid rgba(15, 23, 42, 0.08)',
           borderRadius: '24px',
-          maxWidth: '480px',
+          maxWidth: '460px',
           width: '100%',
           padding: '2rem',
-          boxShadow: '0 25px 80px rgba(0, 0, 0, 0.8), 0 0 30px rgba(139, 92, 246, 0.15)',
-          animation: 'modalIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
+          boxShadow: '0 25px 75px rgba(15, 23, 42, 0.22)',
+          animation: 'modalIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards',
         }}
       >
-        {/* Top Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '1rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.35rem', borderBottom: '1px solid rgba(15,23,42,0.08)', paddingBottom: '1rem' }}>
           <div>
-            <div style={{
-              fontFamily: "'Space Grotesk', sans-serif", fontSize: '1.3rem', fontWeight: 800,
-              background: 'linear-gradient(135deg, #8b5cf6, #06b6d4)',
-              WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent',
-            }}>
-              CirculateX Receipt
+            <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
+              Circulate<span style={{ color: '#2563eb' }}>X</span> Receipt
             </div>
-            <div style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '2px' }}>
-              Official Escrow Payment Voucher
-            </div>
+            <div style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '2px' }}>Official Escrow Payment Voucher</div>
           </div>
 
           <div style={{
-            padding: '0.25rem 0.65rem', borderRadius: '100px',
-            background: escrowStatus === 'RELEASED' ? 'rgba(16,185,129,0.15)' : 'rgba(6,182,212,0.15)',
-            border: `1px solid ${escrowStatus === 'RELEASED' ? 'rgba(16,185,129,0.4)' : 'rgba(6,182,212,0.4)'}`,
-            color: escrowStatus === 'RELEASED' ? '#10b981' : '#22d3ee',
+            padding: '0.26rem 0.68rem', borderRadius: '9999px',
+            background: isReleased ? '#ecfdf5' : '#eff6ff',
+            color: isReleased ? '#059669' : '#2563eb',
             fontSize: '0.72rem', fontWeight: 700,
           }}>
-            {escrowStatus === 'RELEASED' ? '✅ Deposit Refunded' : '🔒 Escrow Held'}
+            {isReleased ? '✓ Deposit Refunded' : '🔒 Escrow Held'}
           </div>
         </div>
 
-        {/* Transaction Meta */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.8rem', color: '#94a3b8' }}>
-          <span>Transaction Ref:</span>
-          <span style={{ color: '#f1f5f9', fontFamily: 'monospace', fontWeight: 600 }}>{paymentId}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.45rem', fontSize: '0.8rem', color: '#64748b' }}>
+          <span>Transaction Ref</span>
+          <span style={{ color: '#0f172a', fontFamily: 'monospace', fontWeight: 700 }}>{paymentId}</span>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.25rem', fontSize: '0.8rem', color: '#94a3b8' }}>
-          <span>Timestamp:</span>
-          <span style={{ color: '#f1f5f9' }}>{date}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.2rem', fontSize: '0.8rem', color: '#64748b' }}>
+          <span>Timestamp</span>
+          <span style={{ color: '#0f172a', fontWeight: 500 }}>{date}</span>
         </div>
 
-        {/* Breakdown Card */}
         <div style={{
-          background: 'rgba(255,255,255,0.02)',
-          border: '1px solid rgba(255,255,255,0.08)',
-          borderRadius: '14px', padding: '1rem', marginBottom: '1.5rem',
+          background: '#f8fafc', border: '1px solid rgba(15,23,42,0.07)',
+          borderRadius: '14px', padding: '1rem', marginBottom: '1.4rem',
         }}>
-          <div style={{ color: '#f1f5f9', fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.75rem' }}>
-            {itemTitle}
+          <div style={{ color: '#0f172a', fontWeight: 700, fontSize: '0.96rem', marginBottom: '0.75rem' }}>{itemTitle}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#475569', fontSize: '0.84rem', marginBottom: '0.35rem' }}>
+            <span>Rental Amount</span><span>₹{rentalCost.toLocaleString()}</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#cbd5e1', fontSize: '0.85rem', marginBottom: '0.4rem' }}>
-            <span>Rental Amount</span>
-            <span>₹{rentalCost.toLocaleString()}</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#2563eb', fontSize: '0.84rem', marginBottom: '0.35rem' }}>
+            <span>Escrow Security Deposit</span><span>₹{depositAmount.toLocaleString()}</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#06b6d4', fontSize: '0.85rem', marginBottom: '0.4rem' }}>
-            <span>Escrow Security Deposit</span>
-            <span>₹{depositAmount.toLocaleString()}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#cbd5e1', fontSize: '0.85rem', marginBottom: '0.6rem' }}>
-            <span>CirculateX Protection Shield</span>
-            <span>₹{platformFee}</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b', fontSize: '0.84rem', marginBottom: '0.6rem' }}>
+            <span>Protection Shield</span><span>₹{platformFee}</span>
           </div>
           <div style={{
-            borderTop: '1px dashed rgba(255,255,255,0.12)', paddingTop: '0.6rem',
-            display: 'flex', justifyContent: 'space-between',
-            color: '#10b981', fontWeight: 800, fontSize: '1.1rem', fontFamily: "'Space Grotesk', sans-serif",
+            borderTop: '1px dashed rgba(15,23,42,0.14)', paddingTop: '0.6rem',
+            display: 'flex', justifyContent: 'space-between', color: '#0f172a', fontWeight: 800, fontSize: '1.08rem',
           }}>
-            <span>Total Paid ({method}):</span>
+            <span>Total Paid ({method})</span>
             <span>₹{totalAmount.toLocaleString()}</span>
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+        <div style={{ display: 'flex', gap: '0.75rem' }}>
           <button
             onClick={() => window.print()}
             style={{
-              flex: 1, padding: '0.75rem', borderRadius: '10px',
-              background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.15)',
-              color: '#cbd5e1', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600,
+              flex: 1, padding: '0.72rem', borderRadius: '10px',
+              background: '#f1f5f9', border: 'none', color: '#334155',
+              cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600,
             }}
-          >
-            🖨️ Print Voucher
-          </button>
-          <button
-            onClick={onClose}
-            style={{
-              flex: 1, padding: '0.75rem', borderRadius: '10px',
-              background: 'linear-gradient(135deg, #8b5cf6, #06b6d4)',
-              border: 'none', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem',
-            }}
-          >
-            Close
-          </button>
+          >🖨️ Print Voucher</button>
+          <button onClick={onClose} className="btn-primary-dark" style={{ flex: 1 }}>Close</button>
         </div>
       </div>
     </div>
